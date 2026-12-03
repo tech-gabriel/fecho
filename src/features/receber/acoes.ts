@@ -3,7 +3,7 @@ import { useRepositorios } from '@/app/repositorios';
 import { useApp } from '@/app/store';
 import type { Preferencias, Terceiro } from '@/data';
 import { competenciaDe, type DataLocal } from '@/domain/competencia';
-import { distribuir, mensagemDeCobranca, type ItemComSituacao } from '@/domain/receber';
+import { mensagemDeCobranca, type Abatimento } from '@/domain/receber';
 import { executar } from '@/features/cadastros/SecaoCadastro';
 import { dataCurta } from '@/features/faturas/ListaDeCartoes';
 import { formatarMoeda } from '@/lib/formato';
@@ -15,7 +15,7 @@ export function useAcoesDeCobranca(preferencias: Preferencias, hoje: DataLocal) 
   const registrarDeposito = async (
     terceiro: Terceiro,
     valor: number,
-    escolhidos: ItemComSituacao[],
+    abatimentos: Abatimento[],
   ) => {
     let id = 0;
     await executar(async () => {
@@ -24,7 +24,7 @@ export function useAcoesDeCobranca(preferencias: Preferencias, hoje: DataLocal) 
         valorCentavos: valor,
         data: hoje,
         competencia: competenciaDe(hoje),
-        abatimentos: distribuir(valor, escolhidos).abatimentos,
+        abatimentos,
       });
       dadosMudaram();
     });

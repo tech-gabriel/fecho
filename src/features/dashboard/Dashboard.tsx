@@ -5,6 +5,7 @@ import { cn } from 'cn';
 import { toast } from 'sonner';
 import { useRepositorios } from '@/app/repositorios';
 import { hojeLocal, useApp } from '@/app/store';
+import { CarregandoPagina, EstadoDaPagina, FalhaDaPagina } from '@/components/EstadoDaPagina';
 import { Button } from '@/components/ui/button';
 import type {
   Assinatura,
@@ -33,7 +34,13 @@ import {
 } from '@/domain/contasFixas';
 import { executar } from '@/features/cadastros/SecaoCadastro';
 import { situacaoDoOrcamento } from '@/domain/orcamento';
-import { receitasDoMes, rendaComprometida, resumoDoMes } from '@/domain/resumo';
+import {
+  receitasDoMes,
+  rendaComprometida,
+  resumoDoMes,
+  resumoDosPagamentos,
+  valorEmAberto,
+} from '@/domain/resumo';
 import { montarFaturas } from '@/features/faturas/Faturas';
 import { dataCurta } from '@/features/faturas/ListaDeCartoes';
 import { montarSituacoes } from '@/features/receber/situacoes';
@@ -46,6 +53,7 @@ import { Orcamento } from './Orcamento';
 import { useContagem } from './useContagem';
 
 interface Dados {
+  competencia: string;
   cartoes: Cartao[];
   terceiros: Terceiro[];
   parcelas: ParcelaDoMes[];
@@ -82,6 +90,8 @@ export function Dashboard() {
   const definirLegenda = useApp((s) => s.definirLegenda);
   const abrirNovaCompra = useApp((s) => s.abrirNovaCompra);
   const [dados, setDados] = useState<Dados | null>(null);
+  const [erroDaCompetencia, setErroDaCompetencia] = useState<string | null>(null);
+  const [tentativa, setTentativa] = useState(0);
   const [rendaAberta, setRendaAberta] = useState(false);
   const raiz = useRef<HTMLDivElement>(null);
   const hoje = hojeLocal();
@@ -128,7 +138,9 @@ export function Dashboard() {
         pagamentosDeConta,
       ]) => {
         if (montado) {
+          setErroDaCompetencia(null);
           setDados({
+            competencia,
             cartoes,
             terceiros,
             parcelas,
@@ -148,11 +160,14 @@ export function Dashboard() {
           });
         }
       },
+      () => {
+        if (montado) setErroDaCompetencia(competencia);
+      },
     );
     return () => {
       montado = false;
     };
-  }, [repos, competencia, versao]);
+  }, [repos, competencia, versao, tentativa]);
 
   useEffect(() => {
     definirLegenda(nomeDoMes(competencia));
@@ -161,11 +176,26 @@ export function Dashboard() {
     };
   }, [definirLegenda, competencia]);
 
-  if (!dados) return null;
+  if (erroDaCompetencia === competencia) {
+    return (
+      <FalhaDaPagina
+        mensagem="Não foi possível atualizar o resumo do mês."
+        tentarNovamente={() => {
+          setErroDaCompetencia(null);
+          setTentativa((anterior) => anterior + 1);
+        }}
+      />
+    );
+  }
+  if (dados?.competencia !== competencia) {
+    return <CarregandoPagina mensagem="Carregando resumo do mês…" />;
+  }
 
   const faturas = montarFaturas(dados, competencia, hoje);
   const receitas = receitasDoMes(dados.receitas, competencia);
   const contasDoMesAtual = contasDoMes(dados.contas, dados.pagamentosDeConta, competencia, hoje);
+  const parcelasDeEmprestimos = parcelasTomadasDoMes(dados.tomados, competencia);
+  const resumoDasContas = contasParaResumo(contasDoMesAtual);
   const resumo = resumoDoMes({
     receitas: receitas.map((r) => r.valorCentavos),
     linhas: linhasPorDono(dados.parcelas),
@@ -174,8 +204,8 @@ export function Dashboard() {
       vencimento: f.vencimento,
       paga: f.pagamento !== undefined,
     })),
-    parcelasEmprestimos: parcelasTomadasDoMes(dados.tomados, competencia),
-    contas: contasParaResumo(contasDoMesAtual),
+    parcelasEmprestimos: parcelasDeEmprestimos,
+    contas: resumoDasContas,
   });
   const comprometida = rendaComprometida(
     dados.futuras.map((parcelas, i) => {
@@ -206,31 +236,58 @@ export function Dashboard() {
   });
   const devedores = situacoes.filter((s) => s.falta > 0);
   const aReceber = devedores.reduce((soma, s) => soma + s.falta, 0);
+  const abatidoPorCartao = new Map<number, number>();
+  const abatidoPorConta = new Map<number, number>();
+  for (const { itens } of situacoes) {
+    for (const item of itens) {
+      if (item.competencia !== competencia || item.emprestimoId !== undefined) continue;
+      const grupo = item.contaFixaId === undefined ? abatidoPorCartao : abatidoPorConta;
+      const id = item.contaFixaId ?? item.cartaoId;
+      grupo.set(id, (grupo.get(id) ?? 0) + item.abatido);
+    }
+  }
+  const compromissosDeCartao = faturas.map((fatura) => ({
+    valor: fatura.resumo.total,
+    pago: fatura.pagamento?.valorPagoCentavos ?? 0,
+    reembolso: abatidoPorCartao.get(fatura.cartao.id) ?? 0,
+    vencimento: fatura.vencimento,
+  }));
+  const compromissosDeConta = contasDoMesAtual
+    .filter((item) => !item.pagamento)
+    .map((item) => ({
+      valor: item.valor,
+      pago: 0,
+      reembolso: abatidoPorConta.get(item.conta.id) ?? 0,
+      vencimento: item.vencimento,
+    }));
+  const caixa = resumoDosPagamentos([...compromissosDeCartao, ...compromissosDeConta], hoje);
   const temFaturas = faturas.some((f) => f.resumo.total > 0) || contasDoMesAtual.length > 0;
-  if (!temFaturas && receitas.length === 0) {
+  if (!temFaturas && receitas.length === 0 && aReceber === 0 && parcelasDeEmprestimos === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-        <span className="flex size-12 items-center justify-center rounded-full bg-soft">
-          <Plus size={24} strokeWidth={1.75} aria-hidden className="text-ink-muted-on-tint" />
-        </span>
-        <p className="text-sm text-ink-muted-on-tint">Nada lançado em {mes} ainda.</p>
-        <div className="flex gap-2">
-          <Button
-            onClick={() => {
-              abrirNovaCompra();
-            }}
-          >
-            Registrar compra
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => {
-              setRendaAberta(true);
-            }}
-          >
-            Cadastrar renda
-          </Button>
-        </div>
+      <>
+        <EstadoDaPagina
+          icone={Plus}
+          mensagem={`Nada lançado em ${mes} ainda.`}
+          acao={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                onClick={() => {
+                  abrirNovaCompra();
+                }}
+              >
+                Registrar compra
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setRendaAberta(true);
+                }}
+              >
+                Cadastrar renda
+              </Button>
+            </div>
+          }
+        />
         <DialogRenda
           aberto={rendaAberta}
           competencia={competencia}
@@ -240,7 +297,7 @@ export function Dashboard() {
           }}
           onMudou={dadosMudaram}
         />
-      </div>
+      </>
     );
   }
 
@@ -265,12 +322,12 @@ export function Dashboard() {
       });
     });
 
-  const abertas = faturas.filter((f) => !f.pagamento && f.resumo.total > 0);
-  const contasAbertas = contasDoMesAtual.filter((i) => !i.pagamento);
+  const abertas = compromissosDeCartao.filter((fatura) => fatura.valor > fatura.pago);
+  const contasAbertas = compromissosDeConta.filter((conta) => conta.valor > 0);
   const plural = (n: number, um: string, varios: string) => `${String(n)} ${n === 1 ? um : varios}`;
   const composicao = [
     abertas.length > 0 &&
-      `${formatarMoeda(abertas.reduce((s, f) => s + f.resumo.total, 0))} em ${plural(abertas.length, 'fatura', 'faturas')}`,
+      `${formatarMoeda(abertas.reduce((s, f) => s + valorEmAberto(f.valor, f.pago), 0))} em ${plural(abertas.length, 'fatura', 'faturas')}`,
     contasAbertas.length > 0 &&
       `${formatarMoeda(contasAbertas.reduce((s, i) => s + i.valor, 0))} em ${plural(contasAbertas.length, 'conta', 'contas')}`,
   ].filter(Boolean);
@@ -283,40 +340,54 @@ export function Dashboard() {
     <div ref={raiz} className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto pb-6">
       <section
         aria-labelledby="preciso-ter"
-        className="cartao-do-dashboard flex flex-wrap items-center justify-between gap-6 rounded-[10px] bg-brand-subtle px-8 py-7 ring-1 ring-brand/25"
+        className="cartao-do-dashboard grid gap-5 rounded-lg border bg-surface p-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] xl:p-5"
       >
-        <div className="flex max-w-[640px] flex-col gap-1.5">
-          <p className="flex items-center gap-2 text-sm font-semibold text-brand-text">
+        <div className="flex flex-col gap-1.5">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
             <Wallet size={16} strokeWidth={1.75} aria-hidden />
-            <span id="preciso-ter">Preciso ter em caixa</span>
-            {resumo.ultimoVencimento && (
-              <span className="font-medium">até {dataCurta(resumo.ultimoVencimento)}</span>
-            )}
-          </p>
-          <span className="text-[56px] leading-[60px] font-bold tracking-[-0.035em] tabular-nums">
-            <Valor centavos={resumo.precisoTerEmCaixa} />
+            <span id="preciso-ter">A pagar no mês</span>
+          </h2>
+          <span className="text-[44px] leading-[48px] font-bold tracking-[-0.035em] tabular-nums">
+            <Valor centavos={caixa.totalEmAberto} />
           </span>
-          <p className="text-sm text-ink-muted-on-tint">
-            {composicao.length > 0 ? `${composicao.join(' e ')}.` : `Tudo de ${mes} pago.`}
-            {aReceber > 0 && (
-              <>
-                <br />
-                <Link to="/receber" className="font-semibold text-brand-text hover:underline">
-                  {formatarMoeda(aReceber)} voltam de{' '}
-                  {listaDeNomes(devedores.map((s) => s.terceiro.nome))}.
-                </Link>
-              </>
-            )}
+          <p className="text-sm text-ink-muted">
+            {composicao.length > 0
+              ? `${composicao.join(' e ')}.`
+              : `Sem faturas ou contas em aberto em ${mes}.`}
           </p>
+          {caixa.totalEmAberto > 0 && (
+            <dl className="mt-2 grid gap-2 border-t pt-3 text-sm tabular-nums">
+              <div className="flex justify-between gap-5">
+                <dt>Reembolsos que cobrem este saldo</dt>
+                <dd className="font-medium">{formatarMoeda(caixa.reembolsosDisponiveis)}</dd>
+              </div>
+              <div className="flex justify-between gap-4 rounded-md bg-brand-subtle px-3 py-2 font-semibold">
+                <dt>Quanto falta separar</dt>
+                <dd>{formatarMoeda(caixa.faltaSeparar)}</dd>
+              </div>
+              {caixa.vencido > 0 && (
+                <div className="flex justify-between gap-5 text-danger-text">
+                  <dt>Em atraso</dt>
+                  <dd className="font-semibold">{formatarMoeda(caixa.vencido)}</dd>
+                </div>
+              )}
+              {caixa.proximo && (
+                <div className="flex justify-between gap-5">
+                  <dt>Próximo vencimento · {dataCurta(caixa.proximo.data)}</dt>
+                  <dd className="font-medium">{formatarMoeda(caixa.proximo.valor)}</dd>
+                </div>
+              )}
+            </dl>
+          )}
         </div>
-        <div className="flex flex-wrap divide-x divide-border rounded-lg bg-surface ring-1 ring-border">
+        <div className="grid grid-cols-2 self-start overflow-hidden rounded-md border bg-soft/35">
           <button
             type="button"
             aria-haspopup="dialog"
             onClick={() => {
               setRendaAberta(true);
             }}
-            className="flex flex-col items-start px-5 py-3 text-left first:rounded-l-lg last:rounded-r-lg hover:bg-soft"
+            className="flex flex-col items-start px-5 py-3 text-left hover:bg-soft"
           >
             <span className="text-xs text-ink-muted">Renda</span>
             <span className="text-lg font-semibold tabular-nums">
@@ -325,7 +396,7 @@ export function Dashboard() {
           </button>
           <Link
             to="/lancamentos?ver=meu"
-            className="flex flex-col px-5 py-3 first:rounded-l-lg last:rounded-r-lg hover:bg-soft"
+            className="flex flex-col border-l px-5 py-3 hover:bg-soft"
           >
             <span className="text-xs text-ink-muted">
               Meus gastos
@@ -336,11 +407,8 @@ export function Dashboard() {
               {formatarMoeda(resumo.meusGastos)}
             </span>
           </Link>
-          <Link
-            to="/lancamentos"
-            className="flex flex-col px-5 py-3 first:rounded-l-lg last:rounded-r-lg hover:bg-soft"
-          >
-            <span className="text-xs text-ink-muted">Saldo real</span>
+          <Link to="/lancamentos" className="flex flex-col border-t px-5 py-3 hover:bg-soft">
+            <span className="text-xs text-ink-muted">Saldo do mês</span>
             <span
               className={cn(
                 'text-lg font-semibold tabular-nums',
@@ -349,7 +417,28 @@ export function Dashboard() {
             >
               <Valor centavos={resumo.saldoReal} sinal />
             </span>
+            <span className="mt-1 text-xs text-ink-muted">Renda menos meus gastos</span>
           </Link>
+          <Link to="/receber" className="flex flex-col border-t border-l px-5 py-3 hover:bg-soft">
+            <span className="text-xs text-ink-muted">A receber acumulado</span>
+            <span className="text-lg font-semibold tabular-nums">{formatarMoeda(aReceber)}</span>
+            {devedores.length > 0 && (
+              <span className="mt-1 text-xs text-ink-muted">
+                {devedores.length > 2
+                  ? plural(devedores.length, 'pessoa', 'pessoas')
+                  : listaDeNomes(devedores.map((s) => s.terceiro.nome))}
+              </span>
+            )}
+          </Link>
+          <p className="col-span-2 border-t px-5 py-3 text-xs text-ink-muted">
+            Meus gastos:{' '}
+            {formatarMoeda(resumo.meusGastos - resumoDasContas.minhaParte - parcelasDeEmprestimos)}{' '}
+            em faturas
+            {' · '}
+            {formatarMoeda(resumoDasContas.minhaParte)} em contas
+            {' · '}
+            {formatarMoeda(parcelasDeEmprestimos)} em empréstimos.
+          </p>
         </div>
       </section>
 
@@ -359,6 +448,7 @@ export function Dashboard() {
         semFatura={semFatura}
         terceiros={dados.terceiros}
         situacoes={situacoes}
+        recebidoPorCartao={abatidoPorCartao}
         preferencias={dados.preferencias}
         hoje={hoje}
         onMudou={dadosMudaram}
@@ -367,7 +457,11 @@ export function Dashboard() {
         }}
       />
 
-      <ForaDoCartao itens={contasDoMesAtual} onPagar={(item) => void pagarConta(item)} />
+      <ForaDoCartao
+        itens={contasDoMesAtual}
+        recebidoPorConta={abatidoPorConta}
+        onPagar={(item) => void pagarConta(item)}
+      />
 
       <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-5">
         <div className="cartao-do-dashboard">

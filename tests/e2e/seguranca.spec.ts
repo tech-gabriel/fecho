@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('define o PIN, bloqueia com Ctrl+L e desbloqueia', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 9, 20, 10));
   await page.goto('/#/configuracoes?secao=seguranca');
 
   await page.getByRole('switch', { name: 'Pedir PIN' }).click();
@@ -25,6 +26,7 @@ test('define o PIN, bloqueia com Ctrl+L e desbloqueia', async ({ page }) => {
 test('bloqueia com um diálogo aberto, ignora atalhos e desbloqueia pelo teclado', async ({
   page,
 }) => {
+  await page.clock.setFixedTime(new Date(2026, 9, 20, 10));
   await page.goto('/#/configuracoes?secao=seguranca');
   await page.getByRole('switch', { name: 'Pedir PIN' }).click();
   const d = page.getByRole('dialog', { name: 'Defina um PIN' });

@@ -9,6 +9,12 @@ import { usePedirBloqueio } from '../useBloqueio';
 import { Dica, Kbd } from './apoio';
 import { SeletorMes, SeletorMesRecolhido } from './SeletorMes';
 
+const gruposDeNavegacao = [
+  { nome: 'Dia a dia', paginas: PAGINAS.slice(0, 4) },
+  { nome: 'Planejamento', paginas: PAGINAS.slice(4, 9) },
+  { nome: 'Análise', paginas: PAGINAS.slice(9) },
+];
+
 const estiloItem = (recolhida: boolean) =>
   cn(
     'flex h-9 items-center gap-3 rounded-md text-sm text-ink hover:bg-soft',
@@ -24,7 +30,7 @@ function ItemNav({ pagina, recolhida }: { pagina: Pagina; recolhida: boolean }) 
       aria-label={recolhida ? pagina.rotulo : undefined}
       className={cn(
         estiloItem(recolhida),
-        'group aria-[current=page]:bg-brand-subtle aria-[current=page]:font-semibold',
+        'group aria-[current=page]:bg-brand-subtle aria-[current=page]:font-semibold aria-[current=page]:text-brand-text',
       )}
     >
       <Icone
@@ -53,7 +59,7 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        'flex flex-none flex-col gap-4 border-r bg-surface px-3 py-4',
+        'flex min-h-0 flex-none flex-col gap-3 border-r bg-surface px-3 py-4',
         recolhida ? 'w-(--sidebar-width-collapsed)' : 'w-(--sidebar-width)',
       )}
     >
@@ -80,13 +86,25 @@ export function Sidebar() {
 
       {recolhida ? <SeletorMesRecolhido /> : <SeletorMes />}
 
-      <nav aria-label="Principal" className="flex flex-col gap-0.5">
-        {PAGINAS.map((pagina) => (
-          <ItemNav key={pagina.caminho} pagina={pagina} recolhida={recolhida} />
+      <nav
+        aria-label="Principal"
+        className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-0.5 py-1"
+      >
+        {gruposDeNavegacao.map(({ nome, paginas }) => (
+          <div key={nome} role="group" aria-label={nome} className="grid gap-0.5">
+            {!recolhida && (
+              <span aria-hidden className="px-3 py-1 text-xs font-medium text-ink-muted">
+                {nome}
+              </span>
+            )}
+            {paginas.map((pagina) => (
+              <ItemNav key={pagina.caminho} pagina={pagina} recolhida={recolhida} />
+            ))}
+          </div>
         ))}
       </nav>
 
-      <div className="mt-auto flex flex-col gap-0.5">
+      <div className="flex flex-none flex-col gap-0.5 border-t pt-2">
         <ItemNav pagina={CONFIGURACOES} recolhida={recolhida} />
         <Dica texto="Bloquear (Ctrl+L)" lado="right">
           <button

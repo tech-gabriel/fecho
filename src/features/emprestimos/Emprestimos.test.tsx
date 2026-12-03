@@ -183,11 +183,11 @@ describe('Empréstimo concedido em A receber', () => {
       screen.getByText('Ana combinou devolver R$ 800,00 do empréstimo até 15/11.'),
     ).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Outro valor' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar depósito' }));
     fireEvent.change(screen.getByLabelText('Quanto Ana depositou?'), {
       target: { value: '300,00' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Registrar depósito' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar depósito' }));
 
     await waitFor(() => {
       expect(ana).toHaveTextContent(/R\$\s500,00/);

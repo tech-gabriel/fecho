@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   CalendarClock,
   Check,
@@ -14,6 +14,9 @@ import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { cn } from 'cn';
 import { useRepositorios } from '@/app/repositorios';
+import { useConsultaDaPagina } from '@/app/useConsultaDaPagina';
+import { CarregandoPagina, EstadoDaPagina, FalhaDaPagina } from '@/components/EstadoDaPagina';
+import { ResumoFinanceiro } from '@/components/ResumoFinanceiro';
 import { hojeLocal, useApp } from '@/app/store';
 import { Button } from '@/components/ui/button';
 import {
@@ -99,28 +102,30 @@ export function Emprestimos() {
   const repos = useRepositorios();
   const versao = useApp((s) => s.versaoDosDados);
   const dadosMudaram = useApp((s) => s.dadosMudaram);
-  const [dados, setDados] = useState<Dados | null>(null);
   const [criando, setCriando] = useState<'tomado' | 'concedido' | null>(null);
   const [editando, setEditando] = useState<Edicao | null>(null);
   const hoje = hojeLocal();
 
-  useEffect(() => {
-    let montado = true;
-    void Promise.all([
+  const carregar = useCallback(async (): Promise<Dados> => {
+    const [tomados, concedidos, pagamentos, terceiros, movimentos] = await Promise.all([
       repos.emprestimos.tomados.listar(),
       repos.emprestimos.concedidos.listar(),
       repos.emprestimos.pagamentos(),
       repos.terceiros.listar(),
       repos.receber.movimentos(),
-    ]).then(([tomados, concedidos, pagamentos, terceiros, movimentos]) => {
-      if (montado) setDados({ tomados, concedidos, pagamentos, terceiros, movimentos });
-    });
-    return () => {
-      montado = false;
-    };
-  }, [repos, versao]);
+    ]);
+    return { tomados, concedidos, pagamentos, terceiros, movimentos };
+  }, [repos]);
+  const { dados, erro, tentarNovamente } = useConsultaDaPagina('', versao, carregar);
 
-  if (!dados) return null;
+  if (erro)
+    return (
+      <FalhaDaPagina
+        mensagem="Não foi possível carregar os empréstimos."
+        tentarNovamente={tentarNovamente}
+      />
+    );
+  if (!dados) return <CarregandoPagina mensagem="Carregando empréstimos…" />;
 
   const tomados = dados.tomados.map((emprestimo) => {
     const parcelas = parcelasDoTomado(emprestimo, dados.pagamentos, hoje);
@@ -183,26 +188,16 @@ export function Emprestimos() {
   );
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_340px] gap-4 overflow-y-auto pb-6">
+    <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto pb-6 xl:grid-cols-[minmax(0,1fr)_minmax(260px,30%)]">
       <div className="flex min-w-0 flex-col gap-4">
         {vazio ? (
-          <div className="flex flex-col items-center gap-3 rounded-lg border bg-surface px-6 py-12 text-center">
-            <span className="flex size-12 items-center justify-center rounded-full bg-soft">
-              <Landmark
-                size={24}
-                strokeWidth={1.75}
-                aria-hidden
-                className="text-ink-muted-on-tint"
-              />
-            </span>
-            <p className="text-sm text-ink-muted">Nenhum empréstimo por aqui.</p>
-            {novo}
-          </div>
+          <EstadoDaPagina icone={Landmark} mensagem="Nenhum empréstimo por aqui." acao={novo} />
         ) : ativos.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-lg border bg-surface px-6 py-12 text-center">
-            <p className="text-sm text-ink-muted">Você não está pagando nenhum empréstimo.</p>
-            {novo}
-          </div>
+          <EstadoDaPagina
+            icone={Landmark}
+            mensagem="Você não está pagando nenhum empréstimo."
+            acao={novo}
+          />
         ) : (
           ativos.map(({ emprestimo, parcelas, resumo }) => (
             <CardDoTomado
@@ -269,7 +264,7 @@ export function Emprestimos() {
                     className="flex items-center gap-2 border-t py-2 text-[13px] first:border-t-0"
                   >
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate font-medium">
+                      <span className="font-medium wrap-anywhere">
                         {nomeDe(c.terceiroId)} · {formatarMoeda(c.valorCentavos)}
                       </span>
                       <span className="text-xs text-ink-muted">
@@ -539,15 +534,17 @@ function CardDoTomado({
         />
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
-        <Tile rotulo="Ainda falta pagar" valor={formatarMoeda(resumo.faltaPagar)} />
-        <Tile rotulo="Você pegou" valor={formatarMoeda(resumo.pegou)} />
-        <Tile
-          rotulo="Juros no total"
-          valor={formatarMoeda(resumo.juros)}
-          legenda={`Vai pagar ${formatarMoeda(resumo.totalAPagar)} ao todo`}
-        />
-      </div>
+      <ResumoFinanceiro
+        medidas={[
+          { rotulo: 'Ainda falta pagar', valor: formatarMoeda(resumo.faltaPagar), destaque: true },
+          { rotulo: 'Você pegou', valor: formatarMoeda(resumo.pegou) },
+          {
+            rotulo: 'Juros no total',
+            valor: formatarMoeda(resumo.juros),
+            legenda: `Vai pagar ${formatarMoeda(resumo.totalAPagar)} ao todo`,
+          },
+        ]}
+      />
 
       <div
         role="img"
@@ -621,15 +618,5 @@ function CardDoTomado({
         </tbody>
       </table>
     </section>
-  );
-}
-
-function Tile({ rotulo, valor, legenda }: { rotulo: string; valor: string; legenda?: string }) {
-  return (
-    <div className="flex flex-col gap-1 rounded-md bg-soft px-4 py-3">
-      <span className="text-xs text-ink-muted-on-tint">{rotulo}</span>
-      <span className="text-xl leading-7 font-bold tabular-nums">{valor}</span>
-      {legenda && <span className="text-xs text-ink-muted-on-tint">{legenda}</span>}
-    </div>
   );
 }

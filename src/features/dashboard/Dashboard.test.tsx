@@ -24,7 +24,7 @@ async function abrir(caminho = '/') {
   return router;
 }
 
-const caixa = () => screen.getByRole('region', { name: 'Preciso ter em caixa' });
+const caixa = () => screen.getByRole('region', { name: 'A pagar no mês' });
 const kpi = (nome: RegExp) => within(screen.getByRole('main')).getByRole('link', { name: nome });
 
 beforeEach(async () => {
@@ -103,20 +103,74 @@ afterEach(() => {
 });
 
 describe('Dashboard', () => {
-  it('mostra quanto ter em caixa, de onde vem e os três números do mês', async () => {
+  it('separa os pagamentos do mês do acumulado a receber e mostra o próximo vencimento', async () => {
     await abrir();
 
-    await screen.findByText('Preciso ter em caixa');
-    expect(caixa()).toHaveTextContent('até 05/11');
+    await screen.findByRole('heading', { name: 'A pagar no mês' });
+    expect(caixa()).toHaveTextContent(/Próximo vencimento · 05\/11R\$\s1.023,80/);
+    expect(caixa()).toHaveTextContent(/Em atrasoR\$\s480,00/);
     expect(caixa()).toHaveTextContent('R$ 1.503,80');
     expect(caixa()).toHaveTextContent('R$ 1.503,80 em 2 faturas.');
-    expect(caixa()).toHaveTextContent('R$ 428,25 voltam de Ana.');
     expect(screen.getByRole('button', { name: /Renda/ })).toHaveTextContent('R$ 7.200,00');
     expect(kpi(/Meus gastos/)).toHaveTextContent('R$ 1.075,55');
     expect(kpi(/Meus gastos/)).toHaveTextContent('15% da renda');
     expect(kpi(/Meus gastos/)).toHaveAttribute('href', '/lancamentos?ver=meu');
-    expect(kpi(/Saldo real/)).toHaveTextContent('R$ 6.124,45');
-    expect(kpi(/voltam de Ana/)).toHaveAttribute('href', '/receber');
+    expect(kpi(/Saldo do mês/)).toHaveTextContent('R$ 6.124,45');
+    expect(kpi(/A receber acumulado/)).toHaveTextContent('R$ 428,25');
+    expect(kpi(/A receber acumulado/)).toHaveAttribute('href', '/receber');
+  });
+
+  it('desconta do caixa só o reembolso vinculado e mantém o empréstimo no acumulado', async () => {
+    const jantar = (await repos.compras.parcelasDeTerceiros('2026-10')).find(
+      (p) => p.descricao === 'Jantar',
+    );
+    if (!jantar) throw new Error('Jantar ausente nos dados de teste');
+    await repos.receber.registrarDeposito({
+      terceiroId: ids.ana,
+      valorCentavos: 12_000,
+      data: '2026-10-19',
+      competencia: '2026-10',
+      abatimentos: [{ compraId: jantar.compraId, numero: 1, valor: 10_000 }],
+    });
+    await repos.emprestimos.concedidos.criar({
+      terceiroId: ids.ana,
+      descricao: 'Empréstimo',
+      valorCentavos: 50_000,
+      data: '2026-10-02',
+      prazo: '2026-10-30',
+    });
+    await abrir();
+
+    await screen.findByRole('heading', { name: 'A pagar no mês' });
+    expect(caixa()).toHaveTextContent(/Reembolsos que cobrem este saldoR\$\s100,00/);
+    expect(caixa()).toHaveTextContent(/Quanto falta separarR\$\s1.403,80/);
+    expect(kpi(/A receber acumulado/)).toHaveTextContent('R$ 828,25');
+    expect(await screen.findByText(/Terceiros: R\$\s100,00 recebido/)).toBeVisible();
+  });
+
+  it('inclui a diferença de uma fatura que aumentou após o pagamento', async () => {
+    await repos.faturas.marcarComoPaga({
+      cartaoId: ids.roxo,
+      competencia: '2026-10',
+      pagoEm: '2026-10-19',
+      valorPagoCentavos: 100_000,
+    });
+    await abrir();
+    await screen.findByRole('heading', { name: 'A pagar no mês' });
+    expect(caixa()).toHaveTextContent('R$ 503,80 em 2 faturas.');
+    expect(
+      screen.getByRole('link', { name: /R\$\s23,80 em aberto após o pagamento/ }),
+    ).toHaveAttribute('href', `/faturas?cartao=${String(ids.roxo)}`);
+  });
+
+  it('permite recarregar o resumo depois de uma falha na consulta', async () => {
+    vi.spyOn(repos.receitas, 'listar').mockRejectedValueOnce(new Error('falha temporária'));
+    await abrir();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Não foi possível atualizar o resumo do mês.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(await screen.findByRole('heading', { name: 'A pagar no mês' })).toBeVisible();
   });
 
   it('mostra cada fatura na carteira, atrasada primeiro, com o seu e o de cada pessoa', async () => {
@@ -231,9 +285,9 @@ describe('Dashboard', () => {
     }
     await abrir();
 
-    await screen.findByText('Preciso ter em caixa');
+    await screen.findByRole('heading', { name: 'A pagar no mês' });
     expect(caixa()).toHaveTextContent('R$ 0,00');
-    expect(caixa()).toHaveTextContent('Tudo de Outubro pago.');
+    expect(caixa()).toHaveTextContent('Sem faturas ou contas em aberto em Outubro.');
   });
 
   it('saldo negativo aparece com sinal de menos', async () => {
@@ -330,11 +384,11 @@ describe('Contas fixas no Dashboard', () => {
   it('soma a conta pendente no caixa, nos gastos e no saldo real', async () => {
     await abrir();
 
-    await screen.findByText('Preciso ter em caixa');
+    await screen.findByRole('heading', { name: 'A pagar no mês' });
     expect(caixa()).toHaveTextContent('R$ 3.303,80');
     expect(caixa()).toHaveTextContent('R$ 1.503,80 em 2 faturas e R$ 1.800,00 em 1 conta.');
     expect(kpi(/Meus gastos/)).toHaveTextContent('R$ 2.875,55');
-    expect(kpi(/Saldo real/)).toHaveTextContent('R$ 4.324,45');
+    expect(kpi(/Saldo do mês/)).toHaveTextContent('R$ 4.324,45');
   });
 
   it('mostra a conta em Fora do cartão e marca como paga', async () => {
@@ -353,6 +407,35 @@ describe('Contas fixas no Dashboard', () => {
     await waitFor(() => {
       expect(caixa()).toHaveTextContent('R$ 1.503,80');
     });
+  });
+
+  it('inclui no caixa apenas o abatimento ligado a uma conta fixa em aberto', async () => {
+    const contaFixaId = await repos.contasFixas.criar({
+      descricao: 'Internet',
+      categoriaId: null,
+      valorCentavos: 15_000,
+      dia: 25,
+      inicio: '2026-10',
+      ativa: true,
+      rateios: [
+        { terceiroId: ids.ana, percentual: 50 },
+        { terceiroId: null, percentual: 50 },
+      ],
+    });
+    await repos.receber.registrarDeposito({
+      terceiroId: ids.ana,
+      valorCentavos: 5_000,
+      data: '2026-10-19',
+      competencia: '2026-10',
+      abatimentos: [{ contaFixaId, competencia: '2026-10', valor: 5_000 }],
+    });
+    await abrir();
+
+    const fora = await screen.findByRole('region', { name: 'Fora do cartão' });
+    expect(within(fora).getByRole('listitem', { name: 'Internet' })).toHaveTextContent(
+      /Terceiros: R\$\s50,00 recebido · R\$\s25,00 a receber/,
+    );
+    expect(caixa()).toHaveTextContent(/Quanto falta separarR\$\s3.403,80/);
   });
 });
 
