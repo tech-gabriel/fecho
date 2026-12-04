@@ -26,11 +26,12 @@ test('Ctrl+K navega, acha uma compra, registra depósito e ? abre os atalhos', a
   await expect(paleta.getByRole('combobox')).toBeFocused();
   await page.keyboard.type('depósito');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { level: 1, name: 'A receber' })).toBeVisible();
+  await expect(paleta).toBeHidden();
   const deposito = page.getByLabel(/^Quanto .+ depositou\?$/);
   await expect(deposito).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(deposito).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1, name: 'A receber' })).toBeVisible();
 
   await page.keyboard.press('Shift+?');
   await expect(page.getByRole('dialog', { name: 'Atalhos de teclado' })).toBeVisible();

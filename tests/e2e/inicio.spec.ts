@@ -4,6 +4,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   test(`abre o shell e navega no tema ${colorScheme === 'light' ? 'claro' : 'escuro'}`, async ({
     page,
   }) => {
+    await page.clock.setFixedTime(new Date(2026, 9, 20, 10));
     await page.emulateMedia({ colorScheme });
     await page.goto('/');
 

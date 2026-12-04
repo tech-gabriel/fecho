@@ -32,7 +32,7 @@ const VER: [Filtros['ver'], string][] = [
 ];
 
 const chip =
-  'flex h-8 items-center gap-1 rounded-full border px-3 text-[13px] font-medium hover:bg-soft';
+  'flex min-h-8 items-center gap-1 rounded-md border px-2.5 text-[13px] font-medium hover:bg-soft';
 
 function FiltroEmChip({
   rotulo,
@@ -122,125 +122,131 @@ export function Toolbar({
 }) {
   const exportarPlanilha = useExportarPlanilha();
   return (
-    <div className="flex flex-none flex-wrap items-center gap-2">
-      <div className="relative w-[200px]">
-        <Search
-          size={16}
-          strokeWidth={1.75}
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-muted"
-        />
-        <input
-          ref={campoDeBusca}
-          type="search"
-          aria-label="Filtrar por descrição"
-          aria-keyshortcuts="Control+F"
-          placeholder="Filtrar por descrição"
-          value={filtros.q}
-          onChange={(e) => {
-            onMudar({ q: e.target.value });
-          }}
-          className="h-8 w-full rounded-md border border-border-strong bg-surface pr-3 pl-9 text-sm placeholder:text-ink-muted"
-        />
-      </div>
-      <FiltroEmChip
-        rotulo="Cartão"
-        todos="todos"
-        opcoes={cartoes}
-        escolhidos={filtros.cartoes}
-        onEscolher={(ids) => {
-          onMudar({ cartoes: ids });
-        }}
-      />
-      <FiltroEmChip
-        rotulo="Categoria"
-        todos="todas"
-        opcoes={categorias}
-        escolhidos={filtros.categorias}
-        onEscolher={(ids) => {
-          onMudar({ categorias: ids });
-        }}
-      />
-      {filtros.q && (
-        <button
-          type="button"
-          aria-label={`Limpar a busca por “${filtros.q}”`}
-          onClick={() => {
-            onMudar({ q: '' });
-          }}
-          className={cn(chip, 'border-transparent bg-soft')}
-        >
-          “{filtros.q}”
-          <X size={14} strokeWidth={1.75} aria-hidden />
-        </button>
-      )}
-
-      <div className="flex-1" />
-
-      <ToggleGroup
-        type="single"
-        variant="outline"
-        size="sm"
-        aria-label="Mostrar"
-        value={filtros.ver}
-        onValueChange={(valor) => {
-          if (valor) onMudar({ ver: valor as Filtros['ver'] });
-        }}
+    <div className="flex flex-none flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border bg-surface p-2">
+      <div
+        role="group"
+        aria-label="Filtros de lançamentos"
+        className="flex min-w-0 flex-wrap items-center gap-2"
       >
-        {VER.map(([valor, rotulo]) => (
-          <ToggleGroupItem
-            key={valor}
-            value={valor}
-            className="px-3 data-[state=on]:bg-brand-subtle data-[state=on]:font-semibold data-[state=on]:text-ink"
+        <div className="relative w-40">
+          <Search
+            size={16}
+            strokeWidth={1.75}
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-muted"
+          />
+          <input
+            ref={campoDeBusca}
+            type="search"
+            aria-label="Filtrar por descrição"
+            aria-keyshortcuts="Control+F"
+            placeholder="Descrição"
+            value={filtros.q}
+            onChange={(e) => {
+              onMudar({ q: e.target.value });
+            }}
+            className="h-8 w-full rounded-md border border-border-strong bg-surface pr-3 pl-9 text-sm placeholder:text-ink-muted"
+          />
+        </div>
+        <FiltroEmChip
+          rotulo="Cartão"
+          todos="todos"
+          opcoes={cartoes}
+          escolhidos={filtros.cartoes}
+          onEscolher={(ids) => {
+            onMudar({ cartoes: ids });
+          }}
+        />
+        <FiltroEmChip
+          rotulo="Categoria"
+          todos="todas"
+          opcoes={categorias}
+          escolhidos={filtros.categorias}
+          onEscolher={(ids) => {
+            onMudar({ categorias: ids });
+          }}
+        />
+        {filtros.q && (
+          <button
+            type="button"
+            aria-label={`Limpar a busca por “${filtros.q}”`}
+            onClick={() => {
+              onMudar({ q: '' });
+            }}
+            className={cn(chip, 'border-transparent bg-soft')}
           >
-            {rotulo}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+            “{filtros.q}”
+            <X size={14} strokeWidth={1.75} aria-hidden />
+          </button>
+        )}
+      </div>
 
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button variant="outline" size="sm">
-            <Columns3 strokeWidth={1.75} />
-            Colunas
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="flex w-48 flex-col gap-1 p-2">
-          <span className="px-2 py-1 text-xs font-medium text-ink-muted">Mostrar colunas</span>
-          {ROTULOS_DAS_COLUNAS.map(([coluna, rotulo]) => (
-            <label
-              key={coluna}
-              htmlFor={`coluna-${coluna}`}
-              className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-soft"
+      <div role="group" aria-label="Visualização e planilha" className="flex flex-wrap gap-2">
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          aria-label="Mostrar"
+          value={filtros.ver}
+          onValueChange={(valor) => {
+            if (valor) onMudar({ ver: valor as Filtros['ver'] });
+          }}
+        >
+          {VER.map(([valor, rotulo]) => (
+            <ToggleGroupItem
+              key={valor}
+              value={valor}
+              className="px-3 data-[state=on]:bg-brand-subtle data-[state=on]:font-semibold data-[state=on]:text-ink"
             >
-              <Checkbox
-                id={`coluna-${coluna}`}
-                checked={colunas[coluna]}
-                onCheckedChange={(marcado) => {
-                  onColunas({ ...colunas, [coluna]: marcado === true });
-                }}
-              />
               {rotulo}
-            </label>
+            </ToggleGroupItem>
           ))}
-        </PopoverContent>
-      </Popover>
+        </ToggleGroup>
 
-      <Button variant="outline" size="sm" asChild>
-        <Link to="/importar">
-          <Upload strokeWidth={1.75} />
-          Importar .xlsx
-        </Link>
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        aria-label="Exportar .xlsx"
-        onClick={() => void exportarPlanilha()}
-      >
-        <FileSpreadsheet strokeWidth={1.75} />
-        Exportar
-      </Button>
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="outline" size="sm">
+              <Columns3 strokeWidth={1.75} />
+              Colunas
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="flex w-48 flex-col gap-1 p-2">
+            <span className="px-2 py-1 text-xs font-medium text-ink-muted">Mostrar colunas</span>
+            {ROTULOS_DAS_COLUNAS.map(([coluna, rotulo]) => (
+              <label
+                key={coluna}
+                htmlFor={`coluna-${coluna}`}
+                className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-soft"
+              >
+                <Checkbox
+                  id={`coluna-${coluna}`}
+                  checked={colunas[coluna]}
+                  onCheckedChange={(marcado) => {
+                    onColunas({ ...colunas, [coluna]: marcado === true });
+                  }}
+                />
+                {rotulo}
+              </label>
+            ))}
+          </PopoverContent>
+        </Popover>
+
+        <Button variant="outline" size="sm" asChild>
+          <Link to="/importar">
+            <Upload strokeWidth={1.75} />
+            Importar .xlsx
+          </Link>
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label="Exportar .xlsx"
+          onClick={() => void exportarPlanilha()}
+        >
+          <FileSpreadsheet strokeWidth={1.75} />
+          Exportar
+        </Button>
+      </div>
     </div>
   );
 }

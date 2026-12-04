@@ -24,5 +24,7 @@ test('marca a parcela do empréstimo e empresta para a Ana', async ({ page }) =>
 
   await page.getByRole('link', { name: 'A receber' }).first().click();
   await page.getByRole('option', { name: /Ana/ }).click();
-  await expect(page.getByRole('cell', { name: 'Devolve até 12/11' })).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Cobranças de Ana' }).getByText('Vence em 12/11/2026'),
+  ).toBeVisible();
 });

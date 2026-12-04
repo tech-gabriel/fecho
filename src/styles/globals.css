@@ -110,8 +110,17 @@
     @apply bg-background font-sans text-foreground antialiased;
   }
 
+  ::selection {
+    background: var(--brand-subtle);
+    color: var(--ink);
+  }
+
   :focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
+}
+
+@utility lista-detalhe {
+  grid-template-columns: minmax(200px, 25%) minmax(0, 1fr);
 }

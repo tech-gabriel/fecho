@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   CalendarClock,
   CircleCheck,
@@ -11,6 +11,8 @@ import {
 import { Link } from 'react-router';
 import { cn } from 'cn';
 import { useRepositorios } from '@/app/repositorios';
+import { useConsultaDaPagina } from '@/app/useConsultaDaPagina';
+import { CarregandoPagina, FalhaDaPagina } from '@/components/EstadoDaPagina';
 import { hojeLocal, useApp } from '@/app/store';
 import type {
   Assinatura,
@@ -223,38 +225,32 @@ export function Calendario() {
   const versao = useApp((s) => s.versaoDosDados);
   const definirLegenda = useApp((s) => s.definirLegenda);
   const irParaCompetencia = useApp((s) => s.irParaCompetencia);
-  const [dados, setDados] = useState<Dados | null>(null);
   const hoje = hojeLocal();
   const inicial = (c: Competencia) => (competenciaDe(hoje) === c ? hoje : dataNaCompetencia(c, 1));
   const [escolha, setEscolha] = useState({ competencia, data: inicial(competencia) });
   const selecionado = escolha.competencia === competencia ? escolha.data : inicial(competencia);
   const celulas = useRef(new Map<DataLocal, HTMLButtonElement>());
 
-  useEffect(() => {
-    let montado = true;
+  const carregar = useCallback(async (): Promise<Dados> => {
     const atual = competenciaDe(hoje);
     const meses = [-1, 0, 1].flatMap((n) => [somarMeses(competencia, n), somarMeses(atual, n)]);
-    void Promise.all([
+    const [carregadas, assinaturas, contas, pagamentos] = await Promise.all([
       carregarFaturas(repos, meses),
       repos.assinaturas.listar(),
       repos.contasFixas.listar(),
       repos.contasFixas.pagamentos(),
-    ]).then(([carregadas, assinaturas, contas, pagamentos]) => {
-      if (!montado) return;
-      setDados({
-        cartoes: carregadas.cartoes,
-        terceiros: carregadas.terceiros,
-        assinaturas,
-        faturas: faturasParaAlerta(carregadas, hoje),
-        tomados: carregadas.tomados,
-        emprestimos: emprestimosParaAlerta(carregadas, hoje),
-        contas: { contas, pagamentos },
-      });
-    });
-    return () => {
-      montado = false;
+    ]);
+    return {
+      cartoes: carregadas.cartoes,
+      terceiros: carregadas.terceiros,
+      assinaturas,
+      faturas: faturasParaAlerta(carregadas, hoje),
+      tomados: carregadas.tomados,
+      emprestimos: emprestimosParaAlerta(carregadas, hoje),
+      contas: { contas, pagamentos },
     };
-  }, [repos, competencia, versao, hoje]);
+  }, [repos, competencia, hoje]);
+  const { dados, erro, tentarNovamente } = useConsultaDaPagina(competencia, versao, carregar);
 
   useEffect(() => {
     definirLegenda(`${nomeDoMes(competencia)} · fechamentos, vencimentos e cobranças`);
@@ -263,7 +259,14 @@ export function Calendario() {
     };
   }, [definirLegenda, competencia]);
 
-  if (!dados) return null;
+  if (erro)
+    return (
+      <FalhaDaPagina
+        mensagem="Não foi possível carregar o calendário."
+        tentarNovamente={tentarNovamente}
+      />
+    );
+  if (!dados) return <CarregandoPagina mensagem="Carregando calendário…" />;
 
   const dias = diasDaGrade(competencia);
   const doMes = dias.filter((d) => d.doMes);
@@ -311,7 +314,7 @@ export function Calendario() {
     selecionado === hoje ? `Hoje, ${diaPorExtenso(selecionado)}` : diaPorExtenso(selecionado);
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_300px] gap-4">
+    <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto xl:grid-cols-[minmax(0,1fr)_minmax(220px,26%)]">
       <section
         aria-label={`Calendário de ${nomeDoMes(competencia)}`}
         className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-surface"
@@ -390,7 +393,7 @@ export function Calendario() {
                             )}
                           >
                             <Marcador evento={evento} cor={corDoCartao(evento.cartaoId)} />
-                            <span className="truncate">{rotulos[i]}</span>
+                            <span className="min-w-0 wrap-anywhere">{rotulos[i]}</span>
                           </span>
                         ))}
                         {doDiaAtual.length > MAXIMO_DE_CHIPS && (
@@ -408,7 +411,7 @@ export function Calendario() {
         </div>
       </section>
 
-      <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto">
+      <aside className="grid min-w-0 content-start gap-4 lg:grid-cols-2 xl:grid-cols-1">
         <section
           aria-labelledby="dia-escolhido"
           className="flex flex-col gap-3 rounded-lg border bg-surface p-4"
@@ -480,7 +483,7 @@ export function Calendario() {
                     <span className="w-10 flex-none text-ink-muted tabular-nums">
                       {dataCurta(evento.data)}
                     </span>
-                    <span className="min-w-0 flex-1 truncate">{titulo}</span>
+                    <span className="min-w-0 flex-1 wrap-anywhere">{titulo}</span>
                     <span className="font-medium tabular-nums">{valor}</span>
                   </li>
                 );

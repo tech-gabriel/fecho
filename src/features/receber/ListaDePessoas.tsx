@@ -84,11 +84,11 @@ export function ListaDePessoas({
                     {formatarMoeda(situacao.falta)}
                   </span>
                 </span>
-                <span className="flex items-center justify-between gap-2">
+                <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                   <span
                     title={ondeEQuando(situacao, cartoes)}
                     className={cn(
-                      'truncate text-xs',
+                      'text-xs leading-4',
                       ativa ? 'text-ink-muted-on-tint' : 'text-ink-muted',
                     )}
                   >

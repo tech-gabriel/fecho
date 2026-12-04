@@ -66,7 +66,11 @@ export function montarSituacoes({
       {
         ...situacaoDaPessoa(
           itens,
-          depositos.map((d) => ({ valor: d.valorCentavos, abatimentos: d.abatimentos })),
+          depositos.map((d) => ({
+            data: d.data,
+            valor: d.valorCentavos,
+            abatimentos: d.abatimentos,
+          })),
           hoje,
         ),
         terceiro,
@@ -77,7 +81,6 @@ export function montarSituacoes({
   });
 }
 
-// ponytail: crédito sem compra marcada não abate a fatura; distribuir o crédito se isso confundir
 export function faltaNaFatura(
   situacoes: SituacaoDaPessoa[],
   cartaoId: number,

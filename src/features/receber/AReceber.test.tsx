@@ -27,6 +27,10 @@ async function abrir(caminho = '/receber') {
 
 const lista = () => screen.findByRole('listbox', { name: 'Pessoas' });
 const opcao = async (nome: RegExp) => within(await lista()).getByRole('option', { name: nome });
+const baixarSaldoTotal = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Usar saldo total' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar depósito' }));
+};
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -90,6 +94,24 @@ afterEach(() => {
 });
 
 describe('A receber', () => {
+  it('mantém a pessoa e o histórico visíveis após quitar o último saldo', async () => {
+    await abrir(`/receber?pessoa=${String(ids.bruno)}`);
+    await lista();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar depósito' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Usar saldo total' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar depósito' }));
+    expect(await opcao(/Bruno.*Pago/)).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.click(await opcao(/Ana/));
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar depósito' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Usar saldo total' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar depósito' }));
+
+    expect(await opcao(/Ana.*Pago/)).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Depositou R$ 428,25')).toBeInTheDocument();
+  });
+
   it('lista quem deve, com o atrasado primeiro e o prazo de cada um', async () => {
     await abrir();
 
@@ -104,11 +126,12 @@ describe('A receber', () => {
     );
   });
 
-  it('Recebi quita tudo em aberto e o Desfazer apaga o depósito', async () => {
+  it('usar o saldo total quita tudo em aberto e o Desfazer apaga o depósito', async () => {
     await abrir(`/receber?pessoa=${String(ids.ana)}`);
     await lista();
 
-    fireEvent.click(screen.getByRole('button', { name: /^Recebi R\$\s428,25$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar depósito' }));
+    baixarSaldoTotal();
 
     expect(await opcao(/Ana.*Pago/)).toBeInTheDocument();
     expect(screen.getByText('Depositou R$ 428,25')).toBeInTheDocument();
@@ -121,26 +144,72 @@ describe('A receber', () => {
     expect(await repos.receber.movimentos()).toEqual([]);
   });
 
-  it('outro valor abate só as compras marcadas e deixa a pessoa em Parcial', async () => {
+  it('abate da fatura escolhida e deixa a pessoa em Parcial', async () => {
     await abrir(`/receber?pessoa=${String(ids.ana)}`);
     await lista();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Outro valor' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar em Cartão Roxo · 05/11/2026' }));
     const valor = await screen.findByLabelText('Quanto Ana depositou?');
     fireEvent.change(valor, { target: { value: '108,25' } });
 
-    expect(screen.getByText('Fica faltando R$ 320,00 · status vira Parcial')).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: /Tênis 1\/6/ })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: /Jantar/ })).not.toBeChecked();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Registrar depósito' }));
+    expect(screen.getByText('Continua em aberto').nextElementSibling).toHaveTextContent(
+      'R$ 320,00',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar depósito' }));
 
     expect(await opcao(/Ana.*R\$\s320,00.*Parcial/)).toBeInTheDocument();
-    const linhas = within(screen.getByRole('table')).getAllByRole('row').slice(1);
-    expect(linhas.map((l) => l.textContent)).toEqual([
-      expect.stringMatching(/JantarCartão RoxoR\$\s320,00Pendente/),
-      expect.stringMatching(/Tênis1\/6Cartão RoxoR\$\s108,25Pago/),
+    expect(screen.getByText('Cartão Roxo · vence em 05/11/2026 · R$ 108,25')).toBeInTheDocument();
+  });
+
+  it('preserva os itens escolhidos ao alterar o valor do depósito', async () => {
+    await abrir(`/receber?pessoa=${String(ids.ana)}`);
+    await lista();
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar em Cartão Roxo · 05/11/2026' }));
+    const valor = await screen.findByLabelText('Quanto Ana depositou?');
+    fireEvent.click(screen.getByText('Escolher itens'));
+    const tenis = screen.getByRole('checkbox', { name: /Tênis/ });
+    fireEvent.click(tenis);
+    fireEvent.change(valor, { target: { value: '100,00' } });
+
+    expect(tenis).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar depósito' }));
+    expect(await screen.findByText('Depositou R$ 100,00')).toBeVisible();
+    const [deposito] = await repos.receber.movimentos();
+    const jantar = (await repos.compras.parcelasDeTerceiros('2026-10')).find(
+      (item) => item.descricao === 'Jantar',
+    );
+    expect(deposito?.abatimentos).toEqual([
+      { compraId: jantar?.compraId, numero: 1, valor: 10_000 },
     ]);
+  });
+
+  it('divide um depósito entre vencimentos e mantém o segundo valor após editar o total', async () => {
+    await repos.compras.salvar({
+      cartaoId: ids.roxo,
+      descricao: 'Material',
+      categoriaId: null,
+      valorTotal: 17_000,
+      numParcelas: 1,
+      dataCompra: '2026-09-15',
+      recorrente: false,
+      rateios: [{ terceiroId: ids.ana, percentual: 100 }],
+    });
+    await abrir(`/receber?pessoa=${String(ids.ana)}`);
+    await lista();
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar depósito' }));
+    const valor = await screen.findByLabelText('Quanto Ana depositou?');
+    fireEvent.change(valor, { target: { value: '200,00' } });
+    const segundo = screen.getByLabelText('Abater em Cartão Roxo · 05/11/2026');
+    fireEvent.change(segundo, { target: { value: '50,00' } });
+    fireEvent.change(valor, { target: { value: '150,00' } });
+
+    expect(segundo).toHaveValue('50,00');
+    expect(screen.getByLabelText('Abater em Cartão Roxo · 05/10/2026')).toHaveValue('100,00');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar depósito' }));
+
+    expect(await screen.findByText('Cartão Roxo · vence em 05/10/2026 · R$ 100,00')).toBeVisible();
+    expect(screen.getByText('Cartão Roxo · vence em 05/11/2026 · R$ 50,00')).toBeVisible();
+    expect(await repos.receber.movimentos()).toHaveLength(1);
   });
 
   it('Copiar cobrança monta a mensagem do modelo e registra no histórico', async () => {
@@ -171,7 +240,7 @@ describe('A receber', () => {
     expect(await screen.findByRole('button', { name: 'Copiado' })).toBeInTheDocument();
   });
 
-  it('atalhos: Ctrl+Shift+C copia, Ctrl+Enter recebe tudo, Ctrl+Z desfaz e Ctrl+R abre outro valor', async () => {
+  it('atalhos: Ctrl+Shift+C copia, Ctrl+Enter abre o registro e Ctrl+Z desfaz', async () => {
     await abrir(`/receber?pessoa=${String(ids.ana)}`);
     await lista();
 
@@ -179,6 +248,7 @@ describe('A receber', () => {
     expect(await screen.findByRole('button', { name: 'Copiado' })).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    baixarSaldoTotal();
     expect(await opcao(/Ana.*Pago/)).toBeInTheDocument();
 
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
@@ -232,7 +302,7 @@ describe('Conta fixa dividida em A receber', () => {
     });
   });
 
-  it('mostra a parte da pessoa, cobra com o texto da conta e quita pelo Recebi', async () => {
+  it('mostra a parte da pessoa, cobra com o texto da conta e quita pelo saldo total', async () => {
     await abrir(`/receber?pessoa=${String(bia)}`);
 
     expect(await opcao(/Bia.*R\$\s900,00/)).toBeInTheDocument();
@@ -247,7 +317,8 @@ describe('Conta fixa dividida em A receber', () => {
       );
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /^Recebi R\$\s900,00$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar depósito' }));
+    baixarSaldoTotal();
     expect(await opcao(/Bia.*Pago/)).toBeInTheDocument();
     const deposito = (await repos.receber.movimentos()).find((m) => m.tipo === 'deposito');
     expect(deposito?.abatimentos).toEqual([

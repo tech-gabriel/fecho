@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { HandCoins } from 'lucide-react';
 import { useSearchParams } from 'react-router';
+import { CarregandoPagina, EstadoDaPagina, FalhaDaPagina } from '@/components/EstadoDaPagina';
 import { useRepositorios } from '@/app/repositorios';
 import { hojeLocal, useApp } from '@/app/store';
+import { competenciaDe } from '@/domain/competencia';
 import type {
   EmprestimoConcedido,
   Cartao,
@@ -32,8 +34,14 @@ const ORDEM = { atrasado: 0, parcial: 1, pendente: 2, pago: 3 };
 export function AReceber() {
   const repos = useRepositorios();
   const competencia = useApp((s) => s.competencia);
+  const irParaHoje = useApp((s) => s.irParaHoje);
   const versao = useApp((s) => s.versaoDosDados);
-  const [dados, setDados] = useState<Dados | null>(null);
+  const [resultado, setResultado] = useState<{
+    competencia: string;
+    dados?: Dados;
+    erro?: boolean;
+  } | null>(null);
+  const [tentativa, setTentativa] = useState(0);
   const [busca, setBusca] = useSearchParams();
   const hoje = hojeLocal();
 
@@ -60,52 +68,72 @@ export function AReceber() {
         pagamentos,
       ]) => {
         if (montado) {
-          setDados({
-            cartoes,
-            terceiros,
-            parcelas,
-            movimentos,
-            preferencias,
-            concedidos,
-            contasFixas: { contas, pagamentos },
+          setResultado({
+            competencia,
+            dados: {
+              cartoes,
+              terceiros,
+              parcelas,
+              movimentos,
+              preferencias,
+              concedidos,
+              contasFixas: { contas, pagamentos },
+            },
           });
         }
+      },
+      () => {
+        if (montado) setResultado({ competencia, erro: true });
       },
     );
     return () => {
       montado = false;
     };
-  }, [repos, competencia, versao]);
+  }, [repos, competencia, versao, tentativa]);
 
-  if (!dados) return null;
+  const atual = resultado?.competencia === competencia ? resultado : null;
+  if (atual?.erro) {
+    return (
+      <FalhaDaPagina
+        mensagem="Não foi possível carregar A receber."
+        tentarNovamente={() => {
+          setResultado(null);
+          setTentativa((anterior) => anterior + 1);
+        }}
+      />
+    );
+  }
+  const dados = atual?.dados;
+  if (!dados) return <CarregandoPagina mensagem="Carregando A receber…" />;
 
   const situacoes = montarSituacoes({ ...dados, competencia, hoje })
     .filter((s) => s.total > 0 || s.depositado > 0)
     .sort((a, b) => ORDEM[a.status] - ORDEM[b.status] || b.falta - a.falta);
 
-  if (situacoes.every((s) => s.falta === 0 && s.credito === 0)) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-        <span className="flex size-12 items-center justify-center rounded-full bg-soft">
-          <HandCoins size={24} strokeWidth={1.75} aria-hidden className="text-ink-muted-on-tint" />
-        </span>
-        <p className="text-sm text-ink-muted">Ninguém te deve nada neste mês.</p>
-      </div>
-    );
+  if (situacoes.length === 0) {
+    return <EstadoDaPagina icone={HandCoins} mensagem="Ninguém te deve nada neste mês." />;
   }
 
   const idEscolhido = Number(busca.get('pessoa'));
   const escolhida = situacoes.find((s) => s.terceiro.id === idEscolhido) ?? situacoes[0];
+  const escolherPessoa = (id: number) => {
+    setBusca(
+      (anterior) => {
+        const parametros = new URLSearchParams(anterior);
+        parametros.set('pessoa', String(id));
+        return parametros;
+      },
+      { replace: true },
+    );
+  };
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[288px_minmax(0,1fr)] gap-4">
+    <div className="grid min-h-0 flex-1 lista-detalhe gap-4">
       <ListaDePessoas
         situacoes={situacoes}
         cartoes={dados.cartoes}
         escolhida={escolhida?.terceiro.id}
-        onEscolher={(id) => {
-          setBusca({ pessoa: String(id) }, { replace: true });
-        }}
+        onEscolher={escolherPessoa}
       />
       {escolhida && (
         <DetalheDaPessoa
@@ -113,7 +141,12 @@ export function AReceber() {
           situacao={escolhida}
           cartoes={dados.cartoes}
           preferencias={dados.preferencias}
-          competencia={competencia}
+          aoRegistrar={() => {
+            if (competencia < competenciaDe(hoje)) irParaHoje();
+          }}
+          fixarPessoa={() => {
+            if (idEscolhido !== escolhida.terceiro.id) escolherPessoa(escolhida.terceiro.id);
+          }}
           hoje={hoje}
         />
       )}

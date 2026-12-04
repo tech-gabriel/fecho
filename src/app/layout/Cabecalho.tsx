@@ -13,9 +13,9 @@ export function Cabecalho() {
   const legenda = legendaDinamica ?? pagina?.legenda;
 
   return (
-    <header className="flex flex-none items-start justify-between gap-4">
+    <header className="flex flex-none flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b bg-surface px-4 py-3 xl:px-6">
       <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.01em]">
+        <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.025em]">
           {pagina?.titulo}
         </h1>
         {legenda && <p className="text-sm text-ink-muted">{legenda}</p>}
@@ -24,15 +24,16 @@ export function Cabecalho() {
       <div className="flex flex-none items-center gap-2">
         <Button
           variant="outline"
+          aria-label="Buscar…"
           aria-keyshortcuts="Control+K"
-          className="w-[200px] justify-start pr-2 pl-3 font-normal text-ink-muted"
+          className="justify-start font-normal text-ink-muted xl:w-44 xl:gap-2 xl:pr-2"
           onClick={() => {
             abrirOverlay('paleta');
           }}
         >
           <Search strokeWidth={1.75} />
           <span className="flex-1 text-left">Buscar…</span>
-          <Kbd className="bg-soft">Ctrl K</Kbd>
+          <Kbd className="hidden bg-soft xl:inline-flex">Ctrl K</Kbd>
         </Button>
         <CentralDeAlertas />
         <Button
@@ -42,9 +43,9 @@ export function Cabecalho() {
             abrirNovaCompra();
           }}
         >
-          <Plus strokeWidth={2} />
+          <Plus strokeWidth={1.75} />
           Nova compra
-          <Kbd className="bg-on-brand/12 text-on-brand">Ctrl N</Kbd>
+          <Kbd className="hidden bg-on-brand/12 text-on-brand xl:inline-flex">Ctrl N</Kbd>
         </Button>
       </div>
     </header>

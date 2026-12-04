@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, FileSpreadsheet } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { ChartColumn, ChevronLeft, ChevronRight, FileSpreadsheet } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { toast } from 'sonner';
 import { useRepositorios } from '@/app/repositorios';
+import { useConsultaDaPagina } from '@/app/useConsultaDaPagina';
+import { CarregandoPagina, EstadoDaPagina, FalhaDaPagina } from '@/components/EstadoDaPagina';
 import { hojeLocal, useApp } from '@/app/store';
 import { Button } from '@/components/ui/button';
+import { ResumoFinanceiro } from '@/components/ResumoFinanceiro';
+import { RegiaoDeTabela } from '@/components/RegiaoDeTabela';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { Categoria, ParcelaDoMes } from '@/data';
 import { salvarPlanilha } from '@/data/backup';
@@ -60,60 +64,43 @@ interface Dados {
 
 const celula = (centavos: number) => (centavos === 0 ? '—' : formatarMoeda(centavos));
 
-function Tile({
-  rotulo,
-  valor,
-  legenda,
-}: {
-  rotulo: string;
-  valor: string;
-  legenda?: string | undefined;
-}) {
-  return (
-    <div className="flex flex-col gap-1 rounded-lg border bg-surface p-4">
-      <span className="text-[13px] text-ink-muted">{rotulo}</span>
-      <span className="text-xl font-semibold tabular-nums">{valor}</span>
-      {legenda && <span className="text-xs text-ink-muted">{legenda}</span>}
-    </div>
-  );
-}
-
 export function Relatorio() {
   const repos = useRepositorios();
   const competencia = useApp((s) => s.competencia);
   const versao = useApp((s) => s.versaoDosDados);
   const [ano, setAno] = useState(() => Number(competencia.slice(0, 4)));
   const [visao, setVisao] = useState<VisaoDoRelatorio>('meu');
-  const [dados, setDados] = useState<Dados | null>(null);
 
-  useEffect(() => {
-    let montado = true;
+  const carregar = useCallback(async (): Promise<Dados> => {
     const competencias = MESES_CURTOS.map(
       (_, i) => `${String(ano)}-${String(i + 1).padStart(2, '0')}`,
     );
-    void Promise.all([
+    const [parcelas, categorias, contas, pagamentos] = await Promise.all([
       Promise.all(competencias.map((c) => repos.compras.parcelasDaCompetencia(c))),
       repos.categorias.listar(),
       repos.contasFixas.listar(),
       repos.contasFixas.pagamentos(),
-    ]).then(([parcelas, categorias, contas, pagamentos]) => {
-      const hoje = hojeLocal();
-      if (!montado) return;
-      setDados({
-        ano,
-        meses: competencias.map((c, i) => ({
-          competencia: c,
-          parcelas: [...(parcelas[i] ?? []), ...contasComoGastos(contas, pagamentos, c, hoje)],
-        })),
-        categorias,
-      });
-    });
-    return () => {
-      montado = false;
+    ]);
+    const hoje = hojeLocal();
+    return {
+      ano,
+      meses: competencias.map((c, i) => ({
+        competencia: c,
+        parcelas: [...(parcelas[i] ?? []), ...contasComoGastos(contas, pagamentos, c, hoje)],
+      })),
+      categorias,
     };
-  }, [repos, ano, versao]);
+  }, [repos, ano]);
+  const { dados, erro, tentarNovamente } = useConsultaDaPagina(ano, versao, carregar);
 
-  if (!dados) return null;
+  if (erro)
+    return (
+      <FalhaDaPagina
+        mensagem="Não foi possível carregar o relatório."
+        tentarNovamente={tentarNovamente}
+      />
+    );
+  if (!dados) return <CarregandoPagina mensagem="Carregando relatório…" />;
 
   const nomeDaCategoria = (id: number | null) =>
     dados.categorias.find((c) => c.id === id)?.nome ?? 'Sem categoria';
@@ -131,7 +118,7 @@ export function Relatorio() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-surface p-2">
         <div className="flex items-center gap-1">
           <Button
             variant="ghost"
@@ -189,24 +176,24 @@ export function Relatorio() {
       </div>
 
       {linhas.length === 0 ? (
-        <p className="rounded-lg border bg-surface py-16 text-center text-sm text-ink-muted">
-          Nada lançado em {dados.ano}.
-        </p>
+        <EstadoDaPagina icone={ChartColumn} mensagem={`Nada lançado em ${String(dados.ano)}.`} />
       ) : (
         <>
-          <div className="grid grid-cols-3 gap-4">
-            <Tile rotulo="Total do ano" valor={formatarMoeda(total)} />
-            <Tile
-              rotulo="Média por mês"
-              valor={formatarMoeda(Math.round(total / Math.max(comGasto.length, 1)))}
-              legenda={`${String(comGasto.length)} ${comGasto.length === 1 ? 'mês' : 'meses'} com gastos`}
-            />
-            <Tile
-              rotulo="Mês mais caro"
-              valor={formatarMoeda(maior)}
-              legenda={MESES_POR_EXTENSO[mesMaisCaro]}
-            />
-          </div>
+          <ResumoFinanceiro
+            medidas={[
+              { rotulo: 'Total do ano', valor: formatarMoeda(total), destaque: true },
+              {
+                rotulo: 'Média por mês',
+                valor: formatarMoeda(Math.round(total / Math.max(comGasto.length, 1))),
+                legenda: `${String(comGasto.length)} ${comGasto.length === 1 ? 'mês' : 'meses'} com gastos`,
+              },
+              {
+                rotulo: 'Mês mais caro',
+                valor: formatarMoeda(maior),
+                legenda: MESES_POR_EXTENSO[mesMaisCaro] ?? '',
+              },
+            ]}
+          />
 
           <section aria-hidden className="h-[220px] rounded-lg border bg-surface p-4">
             <ResponsiveContainer width="100%" height="100%">
@@ -233,14 +220,20 @@ export function Relatorio() {
             </ResponsiveContainer>
           </section>
 
-          <div className="overflow-x-auto rounded-lg border bg-surface">
+          <RegiaoDeTabela
+            rotulo="Tabela anual com rolagem horizontal"
+            className="rounded-lg border bg-surface"
+          >
             <table className="w-full min-w-[1080px] text-[13px] tabular-nums">
               <caption className="sr-only">
                 Gastos de {dados.ano} por categoria e mês ({VISOES.find(([v]) => v === visao)?.[1]})
               </caption>
               <thead>
                 <tr className="h-10 text-left text-xs text-ink-muted">
-                  <th scope="col" className="pl-4 font-medium">
+                  <th
+                    scope="col"
+                    className="sticky left-0 z-10 min-w-36 bg-surface pr-3 pl-4 font-medium"
+                  >
                     Categoria
                   </th>
                   {MESES_CURTOS.map((mes) => (
@@ -248,7 +241,10 @@ export function Relatorio() {
                       {mes}
                     </th>
                   ))}
-                  <th scope="col" className="pr-4 pl-2 text-right font-medium">
+                  <th
+                    scope="col"
+                    className="sticky right-0 z-10 min-w-28 bg-surface pr-4 pl-2 text-right font-medium"
+                  >
                     Total
                   </th>
                 </tr>
@@ -259,7 +255,10 @@ export function Relatorio() {
                   const Icone = iconeDaCategoria(categoria?.icone ?? 'tag');
                   return (
                     <tr key={l.categoriaId ?? 'sem'} className="h-10 border-t">
-                      <th scope="row" className="pl-4 text-left font-medium">
+                      <th
+                        scope="row"
+                        className="sticky left-0 z-10 bg-surface pr-3 pl-4 text-left font-medium"
+                      >
                         <span className="flex items-center gap-2">
                           <Icone
                             size={16}
@@ -278,7 +277,7 @@ export function Relatorio() {
                           {celula(v)}
                         </td>
                       ))}
-                      <td className="pr-4 pl-2 text-right font-semibold">
+                      <td className="sticky right-0 z-10 bg-surface pr-4 pl-2 text-right font-semibold">
                         {formatarMoeda(l.total)}
                       </td>
                     </tr>
@@ -287,7 +286,7 @@ export function Relatorio() {
               </tbody>
               <tfoot>
                 <tr className="h-10 border-t bg-soft font-semibold">
-                  <th scope="row" className="pl-4 text-left">
+                  <th scope="row" className="sticky left-0 z-10 bg-soft pr-3 pl-4 text-left">
                     Total
                   </th>
                   {totaisPorMes.map((v, i) => (
@@ -295,11 +294,13 @@ export function Relatorio() {
                       {celula(v)}
                     </td>
                   ))}
-                  <td className="pr-4 pl-2 text-right">{formatarMoeda(total)}</td>
+                  <td className="sticky right-0 z-10 bg-soft pr-4 pl-2 text-right">
+                    {formatarMoeda(total)}
+                  </td>
                 </tr>
               </tfoot>
             </table>
-          </div>
+          </RegiaoDeTabela>
         </>
       )}
     </div>
