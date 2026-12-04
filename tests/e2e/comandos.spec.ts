@@ -26,6 +26,7 @@ test('Ctrl+K navega, acha uma compra, registra depósito e ? abre os atalhos', a
   await expect(paleta.getByRole('combobox')).toBeFocused();
   await page.keyboard.type('depósito');
   await page.keyboard.press('Enter');
+  await expect(paleta).toBeHidden();
   const deposito = page.getByLabel(/^Quanto .+ depositou\?$/);
   await expect(deposito).toBeVisible();
   await page.keyboard.press('Escape');
