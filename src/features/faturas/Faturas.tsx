@@ -3,6 +3,7 @@ import { CreditCard } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useRepositorios } from '@/app/repositorios';
 import { hojeLocal, useApp } from '@/app/store';
+import { CarregandoPagina, EstadoDaPagina, FalhaDaPagina } from '@/components/EstadoDaPagina';
 import { Button } from '@/components/ui/button';
 import type {
   Cartao,
@@ -98,7 +99,10 @@ export function Faturas() {
   const competencia = useApp((s) => s.competencia);
   const versao = useApp((s) => s.versaoDosDados);
   const definirLegenda = useApp((s) => s.definirLegenda);
-  const [dados, setDados] = useState<Dados | null>(null);
+  const [resultado, setResultado] = useState<{ competencia: Competencia; dados?: Dados } | null>(
+    null,
+  );
+  const [tentativa, setTentativa] = useState(0);
   const [busca, setBusca] = useSearchParams();
   const navigate = useNavigate();
   const hoje = hojeLocal();
@@ -113,16 +117,33 @@ export function Faturas() {
       repos.faturas.pagamentos(),
       repos.compras.parcelasDeTerceiros(competencia),
       repos.receber.movimentos(),
-    ]).then(([cartoes, categorias, terceiros, parcelas, pagamentos, deTerceiros, movimentos]) => {
-      if (montado) {
-        setDados({ cartoes, categorias, terceiros, parcelas, pagamentos, deTerceiros, movimentos });
-      }
-    });
+    ]).then(
+      ([cartoes, categorias, terceiros, parcelas, pagamentos, deTerceiros, movimentos]) => {
+        if (montado)
+          setResultado({
+            competencia,
+            dados: {
+              cartoes,
+              categorias,
+              terceiros,
+              parcelas,
+              pagamentos,
+              deTerceiros,
+              movimentos,
+            },
+          });
+      },
+      () => {
+        if (montado) setResultado({ competencia });
+      },
+    );
     return () => {
       montado = false;
     };
-  }, [repos, competencia, versao]);
+  }, [repos, competencia, versao, tentativa]);
 
+  const atual = resultado?.competencia === competencia ? resultado : null;
+  const dados = atual?.dados;
   const faturas = dados ? montarFaturas(dados, competencia, hoje) : [];
   const legenda = dados ? legendaDoMes(faturas, competencia) : null;
 
@@ -137,17 +158,26 @@ export function Faturas() {
     [definirLegenda],
   );
 
-  if (!dados) return null;
+  if (!atual) return <CarregandoPagina mensagem="Carregando faturas…" />;
+  if (!dados) {
+    return (
+      <FalhaDaPagina
+        mensagem="Não foi possível carregar as faturas."
+        tentarNovamente={() => {
+          setResultado(null);
+          setTentativa((anterior) => anterior + 1);
+        }}
+      />
+    );
+  }
 
   if (faturas.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-        <span className="flex size-12 items-center justify-center rounded-full bg-soft">
-          <CreditCard size={24} strokeWidth={1.75} aria-hidden className="text-ink-muted-on-tint" />
-        </span>
-        <p className="text-sm text-ink-muted">Você ainda não cadastrou nenhum cartão.</p>
-        <Button onClick={() => void navigate('/configuracoes')}>Adicionar cartão</Button>
-      </div>
+      <EstadoDaPagina
+        mensagem="Você ainda não cadastrou nenhum cartão."
+        icone={CreditCard}
+        acao={<Button onClick={() => void navigate('/configuracoes')}>Adicionar cartão</Button>}
+      />
     );
   }
 
@@ -174,7 +204,7 @@ export function Faturas() {
   };
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[288px_minmax(0,1fr)] gap-4">
+    <div className="grid min-h-0 flex-1 lista-detalhe gap-4">
       <ListaDeCartoes
         faturas={faturas}
         escolhida={escolhida?.cartao.id}

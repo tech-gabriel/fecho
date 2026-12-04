@@ -33,6 +33,39 @@ export function precisoTerEmCaixa(
   };
 }
 
+export interface CompromissoDeCaixa {
+  valor: Centavos;
+  pago: Centavos;
+  reembolso: Centavos;
+  vencimento: DataLocal;
+}
+
+export const valorEmAberto = (total: Centavos, pago: Centavos) => Math.max(0, total - pago);
+
+export function resumoDosPagamentos(compromissos: readonly CompromissoDeCaixa[], hoje: DataLocal) {
+  let totalEmAberto = 0;
+  let reembolsosDisponiveis = 0;
+  let vencido = 0;
+  let proximo: { data: DataLocal; valor: Centavos } | null = null;
+  for (const { valor, pago, reembolso, vencimento } of compromissos) {
+    const aberto = valorEmAberto(valor, pago);
+    if (aberto === 0) continue;
+    totalEmAberto += aberto;
+    // Um pagamento registrado pode já ter usado os reembolsos da própria cobrança.
+    reembolsosDisponiveis += Math.min(aberto, Math.max(0, reembolso - pago));
+    if (vencimento < hoje) vencido += aberto;
+    else if (!proximo || vencimento < proximo.data) proximo = { data: vencimento, valor: aberto };
+    else if (vencimento === proximo.data) proximo.valor += aberto;
+  }
+  return {
+    totalEmAberto,
+    reembolsosDisponiveis,
+    faltaSeparar: totalEmAberto - reembolsosDisponiveis,
+    vencido,
+    proximo,
+  };
+}
+
 export function receitasDoMes<
   R extends { competencia: Competencia; competenciaFim: Competencia | null; recorrente: boolean },
 >(receitas: readonly R[], competencia: Competencia): R[] {

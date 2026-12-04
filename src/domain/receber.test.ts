@@ -100,6 +100,21 @@ describe('situacaoDaPessoa', () => {
   it('sem depósito e antes do vencimento é Pendente', () => {
     expect(situacaoDaPessoa(itens.slice(1), [], '2026-10-20').status).toBe('pendente');
   });
+
+  it('mantém a cobrança sem abatimento em aberto e usa o crédito na próxima competência', () => {
+    const deposito = {
+      data: '2026-10-20',
+      valor: 20_000,
+      abatimentos: [{ compraId: 1, numero: 1, valor: 15_000 }],
+    };
+    const atual = situacaoDaPessoa(itens, [deposito], '2026-10-20');
+    expect(atual).toMatchObject({ falta: 32_000, credito: 5_000, status: 'parcial' });
+
+    const futuros = itensDaPessoa([parcela({ compraId: 3, competencia: '2026-11' })], ana, cartoes);
+    const seguinte = situacaoDaPessoa([...itens, ...futuros], [deposito], '2026-11-01');
+    expect(seguinte).toMatchObject({ falta: 37_000, credito: 0 });
+    expect(seguinte.itens[2]).toMatchObject({ abatido: 5_000 });
+  });
 });
 
 describe('sugerirAbatimento e distribuir', () => {

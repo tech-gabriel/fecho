@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pause, Plus, Repeat, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useRepositorios } from '@/app/repositorios';
+import { useConsultaDaPagina } from '@/app/useConsultaDaPagina';
+import { CarregandoPagina, EstadoDaPagina, FalhaDaPagina } from '@/components/EstadoDaPagina';
 import { hojeLocal, useApp } from '@/app/store';
 import { Button } from '@/components/ui/button';
+import { ResumoFinanceiro } from '@/components/ResumoFinanceiro';
 import {
   Dialog,
   DialogContent,
@@ -80,28 +83,30 @@ export function Assinaturas() {
   const repos = useRepositorios();
   const versao = useApp((s) => s.versaoDosDados);
   const dadosMudaram = useApp((s) => s.dadosMudaram);
-  const [dados, setDados] = useState<Dados | null>(null);
   const [criando, setCriando] = useState(false);
   const [editando, setEditando] = useState<Assinatura | null>(null);
   const hoje = hojeLocal();
 
-  useEffect(() => {
-    let montado = true;
-    void Promise.all([
+  const carregar = useCallback(async (): Promise<Dados> => {
+    const [assinaturas, cartoes, categorias, terceiros, receitas] = await Promise.all([
       repos.assinaturas.listar(),
       repos.cartoes.listar(),
       repos.categorias.listar(),
       repos.terceiros.listar(),
       repos.receitas.listar(),
-    ]).then(([assinaturas, cartoes, categorias, terceiros, receitas]) => {
-      if (montado) setDados({ assinaturas, cartoes, categorias, terceiros, receitas });
-    });
-    return () => {
-      montado = false;
-    };
-  }, [repos, versao]);
+    ]);
+    return { assinaturas, cartoes, categorias, terceiros, receitas };
+  }, [repos]);
+  const { dados, erro, tentarNovamente } = useConsultaDaPagina('', versao, carregar);
 
-  if (!dados) return null;
+  if (erro)
+    return (
+      <FalhaDaPagina
+        mensagem="Não foi possível carregar as assinaturas."
+        tentarNovamente={tentarNovamente}
+      />
+    );
+  if (!dados) return <CarregandoPagina mensagem="Carregando assinaturas…" />;
 
   const formulario = {
     cartoes: dados.cartoes.filter((c) => c.ativo || c.id === editando?.cartaoId),
@@ -186,30 +191,31 @@ export function Assinaturas() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6">
-      <div className="grid grid-cols-3 gap-4">
-        <Kpi
-          rotulo="Por mês"
-          valor={formatarMoeda(resumo.porMes)}
-          legenda={[
-            resumo.ativas === 1 ? '1 ativa' : `${String(resumo.ativas)} ativas`,
-            resumo.percentualDaRenda === null
-              ? null
-              : `${resumo.percentualDaRenda.toLocaleString('pt-BR')}% da renda`,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        />
-        <Kpi rotulo="Por ano" valor={formatarMoeda(resumo.porAno)} legenda="Se nada mudar" />
-        <Kpi
-          rotulo="Próxima cobrança"
-          valor={proxima ? dataCurta(proxima.data) : '—'}
-          legenda={
-            proxima
+      <ResumoFinanceiro
+        medidas={[
+          {
+            rotulo: 'Por mês',
+            valor: formatarMoeda(resumo.porMes),
+            destaque: true,
+            legenda: [
+              resumo.ativas === 1 ? '1 ativa' : `${String(resumo.ativas)} ativas`,
+              resumo.percentualDaRenda === null
+                ? null
+                : `${resumo.percentualDaRenda.toLocaleString('pt-BR')}% da renda`,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          },
+          { rotulo: 'Por ano', valor: formatarMoeda(resumo.porAno), legenda: 'Se nada mudar' },
+          {
+            rotulo: 'Próxima cobrança',
+            valor: proxima ? dataCurta(proxima.data) : '—',
+            legenda: proxima
               ? `${proxima.assinatura.nome} · ${formatarMoeda(proxima.assinatura.valorCentavos)}`
-              : 'Nenhuma assinatura ativa'
-          }
-        />
-      </div>
+              : 'Nenhuma assinatura ativa',
+          },
+        ]}
+      />
 
       <section
         aria-labelledby="lista-assinaturas"
@@ -232,12 +238,11 @@ export function Assinaturas() {
         </div>
 
         {dados.assinaturas.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 px-6 pt-6 pb-12 text-center">
-            <span className="flex size-12 items-center justify-center rounded-full bg-soft">
-              <Repeat size={24} strokeWidth={1.75} aria-hidden className="text-ink-muted-on-tint" />
-            </span>
-            <p className="text-sm text-ink-muted">Nenhuma assinatura ainda.</p>
-          </div>
+          <EstadoDaPagina
+            icone={Repeat}
+            className="border-0"
+            mensagem="Nenhuma assinatura ainda."
+          />
         ) : (
           <table className="w-full text-sm">
             <thead>
@@ -275,7 +280,7 @@ export function Assinaturas() {
                         </span>
                         <button
                           type="button"
-                          className="truncate text-left font-medium hover:underline"
+                          className="text-left font-medium wrap-anywhere hover:underline"
                           onClick={() => {
                             setEditando(assinatura);
                           }}
@@ -302,7 +307,7 @@ export function Assinaturas() {
                           style={{ backgroundColor: cartao?.cor }}
                           className="h-[11px] w-4 flex-none rounded-sm"
                         />
-                        <span className="truncate">{cartao?.nome}</span>
+                        <span className="wrap-anywhere">{cartao?.nome}</span>
                       </span>
                     </td>
                     <td className="px-3 tabular-nums">{assinatura.dia}</td>
@@ -394,16 +399,6 @@ export function Assinaturas() {
           </div>
         </SheetContent>
       </Sheet>
-    </div>
-  );
-}
-
-function Kpi({ rotulo, valor, legenda }: { rotulo: string; valor: string; legenda: string }) {
-  return (
-    <div className="flex flex-col gap-1 rounded-lg border bg-surface p-6">
-      <span className="text-sm text-ink-muted">{rotulo}</span>
-      <span className="text-[28px] leading-[34px] font-bold tabular-nums">{valor}</span>
-      <span className="text-xs text-ink-muted">{legenda}</span>
     </div>
   );
 }

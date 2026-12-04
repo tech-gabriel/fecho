@@ -72,9 +72,9 @@ const colunas = coluna.columns([
 const LARGURAS: Record<string, string> = {
   selecao: '36px',
   data: '92px',
-  categoria: '128px',
-  cartao: '150px',
-  dono: '110px',
+  categoria: '112px',
+  cartao: '136px',
+  dono: '96px',
   valor: '112px',
 };
 
@@ -358,8 +358,8 @@ export function TabelaDeLancamentos({
                                   className="h-7 w-full rounded-md border border-border-strong bg-surface px-2"
                                 />
                               ) : (
-                                <span className="flex min-w-0 items-center gap-2">
-                                  <span className="truncate">{linha.descricao}</span>
+                                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                                  <span className="wrap-anywhere">{linha.descricao}</span>
                                   {linha.numParcelas > 1 && (
                                     <span className="flex flex-none items-center gap-1 text-xs text-ink-muted tabular-nums">
                                       <Layers size={12} strokeWidth={1.75} aria-hidden />
@@ -387,7 +387,7 @@ export function TabelaDeLancamentos({
                         }
                         if (id === 'categoria') {
                           return (
-                            <td key={id} className="truncate px-3 font-normal text-ink-muted">
+                            <td key={id} className="px-3 font-normal wrap-anywhere text-ink-muted">
                               {linha.categoria || '—'}
                             </td>
                           );
@@ -401,7 +401,7 @@ export function TabelaDeLancamentos({
                                   style={{ backgroundColor: linha.cartao?.cor }}
                                   className="h-[11px] w-4 flex-none rounded-sm"
                                 />
-                                <span className="truncate">{linha.cartao?.nome}</span>
+                                <span className="wrap-anywhere">{linha.cartao?.nome}</span>
                               </span>
                             </td>
                           );
@@ -419,7 +419,7 @@ export function TabelaDeLancamentos({
                                     aria-hidden
                                     className="flex-none"
                                   />
-                                  <span className="truncate">{linha.nomeDono}</span>
+                                  <span className="wrap-anywhere">{linha.nomeDono}</span>
                                 </span>
                               )}
                             </td>

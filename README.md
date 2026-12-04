@@ -12,7 +12,7 @@
 
 Você paga a fatura inteira, mas metade dela é da sua irmã, de um amigo, da sua mãe. Eles depositam depois, às vezes em partes, às vezes com atraso, e a conta vive numa planilha que só você entende.
 
-O Fechô guarda cada compra com o dono certo. Na abertura do mês ele responde três perguntas: quanto você precisa ter em caixa, quanto do gasto é seu e quem ainda não pagou a parte dele.
+O Fechô guarda cada compra com o dono certo. No Dashboard, veja o que falta pagar em faturas e contas do mês, quais reembolsos já cobrem essas despesas e quanto ainda falta separar. O saldo do mês mostra a renda menos os gastos próprios, e o total a receber fica separado.
 
 Tudo roda no seu computador. Não tem conta, login nem servidor: os dados ficam num banco SQLite na pasta do app. O simulador de investimento só busca as taxas do Banco Central quando você pede, e nada seu vai junto.
 
@@ -34,7 +34,7 @@ Tudo roda no seu computador. Não tem conta, login nem servidor: os dados ficam 
 
 **Cartões e faturas.** O app calcula a fatura pelo dia de fechamento de cada cartão: compra feita no dia do fechamento cai na fatura seguinte. Parcelas somam o total ao centavo, e o centavo que sobra da divisão vai para a primeira.
 
-**Quem te deve.** Você divide uma compra por percentual entre você e outras pessoas. Quando alguém deposita, você escolhe quais compras o depósito quita, e o valor pode ser parcial. O botão Cobrar copia uma mensagem pronta para o WhatsApp com valor, cartão, vencimento e sua chave Pix. Cinco dias antes do vencimento, o sino avisa quem ainda não pagou.
+**Quem te deve.** Você divide uma compra por percentual entre você e outras pessoas. Em A receber, veja o saldo por cartão e vencimento, registre um depósito em uma fatura ou divida o mesmo Pix entre várias. O histórico mostra o que cada depósito pagou, inclusive depois da quitação. O botão Copiar cobrança prepara a mensagem para o WhatsApp com valor, cartão, vencimento e sua chave Pix. Cinco dias antes do vencimento, o sino avisa quem ainda não pagou.
 
 **O mês inteiro.** Assinaturas viram compra sozinhas no dia da cobrança. Um gráfico mostra quanto da renda dos próximos seis meses já está comprometida. Também entram empréstimos que você pegou ou fez, metas de economia com objetivos e um calendário com fechamentos e vencimentos.
 
@@ -72,27 +72,27 @@ Tudo roda no seu computador. Não tem conta, login nem servidor: os dados ficam 
 
 ## Pelo teclado
 
-| Atalho | Ação |
-|---|---|
-| `Ctrl+N` | Nova compra |
-| `Ctrl+K` | Buscar e executar comandos |
-| `Ctrl+R` | Registrar depósito |
-| `Ctrl+←` `Ctrl+→` | Mês anterior e seguinte |
-| `Ctrl+Z` | Desfazer a última ação |
-| `Ctrl+L` | Travar com o PIN |
-| `?` | Todos os atalhos |
+| Atalho            | Ação                       |
+| ----------------- | -------------------------- |
+| `Ctrl+N`          | Nova compra                |
+| `Ctrl+K`          | Buscar e executar comandos |
+| `Ctrl+R`          | Registrar depósito         |
+| `Ctrl+←` `Ctrl+→` | Mês anterior e seguinte    |
+| `Ctrl+Z`          | Desfazer a última ação     |
+| `Ctrl+L`          | Travar com o PIN           |
+| `?`               | Todos os atalhos           |
 
 ## Por dentro
 
-| Camada | Escolha |
-|---|---|
-| Desktop | Tauri 2 (Rust) com WebView2 |
-| Interface | React 19, TypeScript strict, Vite, shadcn/ui, Tailwind |
-| Animação | GSAP com Flip, respeitando "reduzir movimento" |
-| Estado e formulários | Zustand, React Hook Form, Zod |
-| Banco | SQLite com migrations versionadas; gravações com várias tabelas passam por comandos Rust em transação |
-| Planilhas | SheetJS |
-| Testes | Vitest, Testing Library, Playwright e `cargo test` |
+| Camada               | Escolha                                                                                               |
+| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| Desktop              | Tauri 2 (Rust) com WebView2                                                                           |
+| Interface            | React 19, TypeScript strict, Vite, shadcn/ui, Tailwind                                                |
+| Animação             | GSAP com Flip, respeitando "reduzir movimento"                                                        |
+| Estado e formulários | Zustand, React Hook Form, Zod                                                                         |
+| Banco                | SQLite com migrations versionadas; gravações com várias tabelas passam por comandos Rust em transação |
+| Planilhas            | SheetJS                                                                                               |
+| Testes               | Vitest, Testing Library, Playwright e `cargo test`                                                    |
 
 Algumas regras valem para o código inteiro:
 
@@ -119,20 +119,22 @@ Baixe o `.exe` ou o `.msi` da [última versão](https://github.com/tech-gabriel/
 
 ## Rodando
 
-Precisa de Node 24, pnpm e Rust estável.
+Use Node 24 e a versão do pnpm fixada em `package.json`. Para rodar e compilar o app desktop, use também Rust estável.
 
 ```sh
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev            # no navegador, com dados fictícios
 pnpm tauri dev      # o app de verdade, com SQLite
 pnpm verify         # lint, tipos e testes com cobertura
-pnpm test:e2e       # Playwright
+pnpm exec playwright install chromium  # na primeira execução dos testes E2E
+pnpm test:e2e       # Playwright em Chromium
+pnpm test:rust      # testes do app desktop
 pnpm tauri build    # instaladores .exe e .msi
 ```
 
 ## Como o código anda
 
-`develop` recebe as features por pull request com squash. As promoções seguem para `staging` e depois `main` com merge commit, e só uma tag `vX.Y.Z` na `main` gera os instaladores. Os commits seguem Conventional Commits em português, e os hooks rodam lint, tipos e testes antes de cada commit e push. O CI repete tudo e falha se a cobertura cair abaixo de 70% no projeto ou de 90% no domínio.
+`develop` recebe as features por pull request com squash. As promoções seguem para `staging` e depois `main` com merge commit, e só uma tag `vX.Y.Z` na `main` gera os instaladores. Os commits seguem Conventional Commits em português. Os hooks de commit verificam os arquivos no stage, o lint e a formatação dos arquivos alterados, os tipos e a mensagem. Antes do push, o hook executa `pnpm verify`. O CI também executa os testes E2E e as verificações de formatação, lint e testes do Rust. A cobertura mínima é de 70% no projeto e de 90% no domínio.
 
 ## Licença
 

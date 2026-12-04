@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { useRepositorios } from '@/app/repositorios';
 import { useApp } from '@/app/store';
+import { CarregandoPagina, EstadoDaPagina, FalhaDaPagina } from '@/components/EstadoDaPagina';
 import { Button } from '@/components/ui/button';
 import type { Cartao, Categoria, CompraGravada, ParcelaDoMes, Terceiro } from '@/data';
 import { linhasPorDono } from '@/domain/faturas';
@@ -105,7 +106,8 @@ export function Lancamentos() {
   const definirLegenda = useApp((s) => s.definirLegenda);
   const abrirNovaCompra = useApp((s) => s.abrirNovaCompra);
   const editarCompra = useApp((s) => s.editarCompra);
-  const [dados, setDados] = useState<Dados | null>(null);
+  const [resultado, setResultado] = useState<{ competencia: string; dados?: Dados } | null>(null);
+  const [tentativa, setTentativa] = useState(0);
   const [busca, setBusca] = useSearchParams();
   const campoDeBusca = useRef<HTMLInputElement>(null);
   const [colunas, setColunas] = useState(lerColunas);
@@ -118,13 +120,19 @@ export function Lancamentos() {
       repos.categorias.listar(),
       repos.terceiros.listar(),
       repos.compras.parcelasDaCompetencia(competencia),
-    ]).then(([cartoes, categorias, terceiros, parcelas]) => {
-      if (montado) setDados({ cartoes, categorias, terceiros, parcelas });
-    });
+    ]).then(
+      ([cartoes, categorias, terceiros, parcelas]) => {
+        if (montado)
+          setResultado({ competencia, dados: { cartoes, categorias, terceiros, parcelas } });
+      },
+      () => {
+        if (montado) setResultado({ competencia });
+      },
+    );
     return () => {
       montado = false;
     };
-  }, [repos, competencia, versao]);
+  }, [repos, competencia, versao, tentativa]);
 
   useEffect(() => {
     definirLegenda(`${nomeDoMes(competencia)} · duplo clique edita, botão direito abre mais ações`);
@@ -170,7 +178,20 @@ export function Lancamentos() {
     );
   };
 
-  if (!dados) return null;
+  const atual = resultado?.competencia === competencia ? resultado : null;
+  if (!atual) return <CarregandoPagina mensagem="Carregando lançamentos…" />;
+  const dados = atual.dados;
+  if (!dados) {
+    return (
+      <FalhaDaPagina
+        mensagem="Não foi possível carregar os lançamentos."
+        tentarNovamente={() => {
+          setResultado(null);
+          setTentativa((anterior) => anterior + 1);
+        }}
+      />
+    );
+  }
 
   const todas = montarLinhas(dados);
   const linhas = filtrar(todas, filtros);
@@ -274,37 +295,35 @@ export function Lancamentos() {
       />
 
       {todas.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-lg border bg-surface text-center">
-          <span className="flex size-12 items-center justify-center rounded-full bg-soft">
-            <Plus size={24} strokeWidth={1.75} aria-hidden className="text-ink-muted-on-tint" />
-          </span>
-          <p className="text-sm text-ink-muted">
-            Nada lançado em {nomeDoMes(competencia).split(' ')[0]} ainda.
-          </p>
-          <Button
-            onClick={() => {
-              abrirNovaCompra();
-            }}
-          >
-            Registrar compra
-          </Button>
-        </div>
+        <EstadoDaPagina
+          icone={Plus}
+          mensagem={`Nada lançado em ${nomeDoMes(competencia).split(' ')[0]} ainda.`}
+          acao={
+            <Button
+              onClick={() => {
+                abrirNovaCompra();
+              }}
+            >
+              Registrar compra
+            </Button>
+          }
+        />
       ) : linhas.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-lg border bg-surface text-center">
-          <span className="flex size-12 items-center justify-center rounded-full bg-soft">
-            <Search size={24} strokeWidth={1.75} aria-hidden className="text-ink-muted-on-tint" />
-          </span>
-          <p className="text-sm text-ink-muted">Nada encontrado com esse filtro.</p>
-          <Button
-            variant="outline"
-            onClick={() => {
-              setTermo('');
-              setBusca(new URLSearchParams(), { replace: true });
-            }}
-          >
-            Limpar filtros
-          </Button>
-        </div>
+        <EstadoDaPagina
+          icone={Search}
+          mensagem="Nada encontrado com esse filtro."
+          acao={
+            <Button
+              variant="outline"
+              onClick={() => {
+                setTermo('');
+                setBusca(new URLSearchParams(), { replace: true });
+              }}
+            >
+              Limpar filtros
+            </Button>
+          }
+        />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-surface">
           <TabelaDeLancamentos
@@ -315,7 +334,7 @@ export function Lancamentos() {
             terceiros={dados.terceiros.filter((t) => t.ativo)}
             acoes={acoes}
           />
-          <div className="flex h-10 flex-none items-center gap-6 border-t px-4 text-[13px] text-ink-muted tabular-nums">
+          <div className="flex min-h-10 flex-none flex-wrap items-center gap-x-5 gap-y-1 border-t bg-soft/35 px-4 py-2 text-[13px] text-ink-muted tabular-nums">
             <span className="flex-1">
               {linhas.length} {plural(linhas.length, 'lançamento', 'lançamentos')}
               {filtrado && ` de ${todas.length}`}

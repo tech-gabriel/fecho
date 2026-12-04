@@ -120,8 +120,11 @@ export function Configuracoes() {
   const compras = quantas === 1 ? '1 compra' : `${quantas} compras`;
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[200px_minmax(0,1fr)] gap-6">
-      <nav aria-label="Seções das configurações" className="flex flex-col gap-0.5">
+    <div className="grid min-h-0 flex-1 lista-detalhe gap-4">
+      <nav
+        aria-label="Seções das configurações"
+        className="min-h-0 overflow-y-auto rounded-lg border bg-surface p-2"
+      >
         {SECOES.map((secao) => (
           <button
             key={secao.ancora}
@@ -129,14 +132,14 @@ export function Configuracoes() {
             onClick={() => {
               irPara(secao.ancora);
             }}
-            className="flex h-9 items-center rounded-md px-3 text-left text-sm hover:bg-soft"
+            className="flex min-h-9 w-full items-center rounded-md px-3 text-left text-sm hover:bg-soft focus-visible:-outline-offset-2"
           >
             {secao.rotulo}
           </button>
         ))}
       </nav>
 
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pb-6">
+      <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-x-hidden overflow-y-auto pb-6">
         <SecaoCadastro<Cartao>
           ancora="cartoes"
           titulo="Cartões"

@@ -7,6 +7,7 @@ import { CartaoDesenhado } from '@/components/CartaoDesenhado';
 import { Button } from '@/components/ui/button';
 import type { Preferencias, Terceiro } from '@/data';
 import type { DataLocal } from '@/domain/competencia';
+import { valorEmAberto } from '@/domain/resumo';
 import { executar } from '@/features/cadastros/SecaoCadastro';
 import type { FaturaDoCartao } from '@/features/faturas/Faturas';
 import { dataCurta, SeloDeStatus } from '@/features/faturas/ListaDeCartoes';
@@ -30,6 +31,7 @@ function FaturaNaCarteira({
   fatura,
   terceiros,
   situacoes,
+  recebido,
   preferencias,
   hoje,
   onMudou,
@@ -37,6 +39,7 @@ function FaturaNaCarteira({
   fatura: FaturaDoCartao;
   terceiros: Terceiro[];
   situacoes: SituacaoDaPessoa[];
+  recebido: number;
   preferencias: Preferencias;
   hoje: DataLocal;
   onMudou: () => void;
@@ -48,9 +51,11 @@ function FaturaNaCarteira({
     const terceiro = terceiros.find((t) => t.id === id);
     return terceiro && valor > 0 ? [{ terceiro, valor }] : [];
   });
-  const devedor = fatura.pagamento
-    ? undefined
-    : faltaNaFatura(situacoes, cartao.id, competencia)[0];
+  const faltas = faltaNaFatura(situacoes, cartao.id, competencia);
+  const devedor = fatura.pagamento ? undefined : faltas[0];
+  const diferenca = fatura.pagamento
+    ? valorEmAberto(resumo.total, fatura.pagamento.valorPagoCentavos)
+    : 0;
 
   const desmarcar = () =>
     executar(async () => {
@@ -94,8 +99,27 @@ function FaturaNaCarteira({
           >
             {formatarMoeda(resumo.total)}
           </Link>
-          <SeloDeStatus status={fatura.status} texto={textoDoSelo(fatura, hoje)} />
+          <SeloDeStatus
+            status={
+              diferenca > 0 ? (fatura.vencimento < hoje ? 'atrasada' : 'pendente') : fatura.status
+            }
+            texto={diferenca > 0 ? 'Saldo em aberto' : textoDoSelo(fatura, hoje)}
+          />
         </div>
+        {diferenca > 0 && (
+          <Link
+            to={`/faturas?cartao=${String(cartao.id)}`}
+            className="text-sm font-medium text-danger-text hover:underline"
+          >
+            {formatarMoeda(diferenca)} em aberto após o pagamento
+          </Link>
+        )}
+        {resumo.total > resumo.meu && (
+          <p className="text-xs text-ink-muted tabular-nums">
+            Terceiros: {formatarMoeda(recebido)} recebido ·{' '}
+            {formatarMoeda(faltas.reduce((total, item) => total + item.falta, 0))} a receber
+          </p>
+        )}
         <div
           role="img"
           aria-label={
@@ -171,6 +195,7 @@ export function Carteira({
   semFatura,
   terceiros,
   situacoes,
+  recebidoPorCartao,
   preferencias,
   hoje,
   onMudou,
@@ -181,6 +206,7 @@ export function Carteira({
   semFatura: string[];
   terceiros: Terceiro[];
   situacoes: SituacaoDaPessoa[];
+  recebidoPorCartao: ReadonlyMap<number, number>;
   preferencias: Preferencias;
   hoje: DataLocal;
   onMudou: () => void;
@@ -334,6 +360,7 @@ export function Carteira({
         >
           {faturas.map((fatura) => (
             <FaturaNaCarteira
+              recebido={recebidoPorCartao.get(fatura.cartao.id) ?? 0}
               key={fatura.cartao.id}
               fatura={fatura}
               terceiros={terceiros}

@@ -140,17 +140,17 @@ export function ListaDeCartoes({
                     style={{ backgroundColor: fatura.cartao.cor }}
                     className="h-[11px] w-4 flex-none rounded-sm"
                   />
-                  <span className="flex-1 truncate text-sm font-semibold">
+                  <span className="min-w-0 flex-1 text-sm font-semibold wrap-anywhere">
                     {fatura.cartao.nome}
                   </span>
                   <span className="flex-none text-[13px] font-semibold tabular-nums">
                     {formatarMoeda(fatura.resumo.total)}
                   </span>
                 </span>
-                <span className="flex items-center justify-between gap-2">
+                <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                   <span
                     className={cn(
-                      'truncate text-xs',
+                      'text-xs leading-4',
                       ativa ? 'text-ink-muted-on-tint' : 'text-ink-muted',
                     )}
                   >
