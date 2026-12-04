@@ -12,7 +12,7 @@
 
 Você paga a fatura inteira, mas metade dela é da sua irmã, de um amigo, da sua mãe. Eles depositam depois, às vezes em partes, às vezes com atraso, e a conta vive numa planilha que só você entende.
 
-O Fechô guarda cada compra com o dono certo. No Dashboard, veja o que falta pagar em faturas e contas do mês, quais reembolsos já cobrem essas despesas e quanto ainda falta separar. O saldo do mês mostra a renda menos os gastos próprios, e o total a receber fica separado.
+O Fechô é um aplicativo de finanças pessoais para Windows que separa seus gastos das compras de quem usa o seu cartão. No Dashboard, veja o que falta pagar em faturas e contas do mês, quais reembolsos já cobrem essas despesas e quanto ainda falta separar. O saldo do mês mostra a renda menos os gastos próprios, e o total a receber fica separado.
 
 Tudo roda no seu computador. Não tem conta, login nem servidor: os dados ficam num banco SQLite na pasta do app. O simulador de investimento só busca as taxas do Banco Central quando você pede, e nada seu vai junto.
 
@@ -113,7 +113,7 @@ src-tauri/      comandos Rust: transações, backup, criptografia
 tests/e2e/      Playwright
 ```
 
-## Instalar
+## Instalar no Windows
 
 Baixe o `.exe` ou o `.msi` da [última versão](https://github.com/tech-gabriel/fecho/releases/latest) e instale. O Windows pode mostrar o aviso do SmartScreen porque o instalador ainda não tem assinatura digital: clique em **Mais informações** e depois em **Executar assim mesmo**. Depois disso o Fechô avisa sozinho quando sair uma versão nova e se atualiza com um clique.
 
