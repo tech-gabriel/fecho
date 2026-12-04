@@ -1,10 +1,13 @@
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { MoreHorizontal, Plus, ReceiptText } from 'lucide-react';
 import { toast } from 'sonner';
 import { useRepositorios } from '@/app/repositorios';
+import { useConsultaDaPagina } from '@/app/useConsultaDaPagina';
+import { CarregandoPagina, EstadoDaPagina, FalhaDaPagina } from '@/components/EstadoDaPagina';
 import { hojeLocal, useApp } from '@/app/store';
 import { Button } from '@/components/ui/button';
+import { ResumoFinanceiro } from '@/components/ResumoFinanceiro';
 import {
   Dialog,
   DialogContent,
@@ -40,15 +43,6 @@ interface Dados {
 
 const ORDEM = { atrasada: 0, pendente: 1, paga: 2 };
 const mesCurto = (c: string) => nomeDoMes(c).split(' ')[0] ?? '';
-
-function Tile({ rotulo, valor }: { rotulo: string; valor: string }) {
-  return (
-    <div className="flex flex-col gap-1 rounded-lg border bg-surface p-4">
-      <span className="text-[13px] text-ink-muted">{rotulo}</span>
-      <span className="text-xl font-semibold tabular-nums">{valor}</span>
-    </div>
-  );
-}
 
 function DialogPagar({
   item,
@@ -119,27 +113,29 @@ export function ContasFixas() {
   const versao = useApp((s) => s.versaoDosDados);
   const dadosMudaram = useApp((s) => s.dadosMudaram);
   const hoje = hojeLocal();
-  const [dados, setDados] = useState<Dados | null>(null);
   const [criando, setCriando] = useState(false);
   const [editando, setEditando] = useState<ContaFixa | null>(null);
   const [pagando, setPagando] = useState<ContaDoMes | null>(null);
 
-  useEffect(() => {
-    let montado = true;
-    void Promise.all([
+  const carregar = useCallback(async (): Promise<Dados> => {
+    const [contas, pagamentos, categorias, terceiros] = await Promise.all([
       repos.contasFixas.listar(),
       repos.contasFixas.pagamentos(),
       repos.categorias.listar(),
       repos.terceiros.listar(),
-    ]).then(([contas, pagamentos, categorias, terceiros]) => {
-      if (montado) setDados({ contas, pagamentos, categorias, terceiros });
-    });
-    return () => {
-      montado = false;
-    };
-  }, [repos, versao]);
+    ]);
+    return { contas, pagamentos, categorias, terceiros };
+  }, [repos]);
+  const { dados, erro, tentarNovamente } = useConsultaDaPagina('', versao, carregar);
 
-  if (!dados) return null;
+  if (erro)
+    return (
+      <FalhaDaPagina
+        mensagem="Não foi possível carregar as contas fixas."
+        tentarNovamente={tentarNovamente}
+      />
+    );
+  if (!dados) return <CarregandoPagina mensagem="Carregando contas fixas…" />;
 
   const itens = contasDoMes(dados.contas, dados.pagamentos, competencia, hoje).sort(
     (a, b) => ORDEM[a.status] - ORDEM[b.status] || a.vencimento.localeCompare(b.vencimento),
@@ -238,11 +234,13 @@ export function ContasFixas() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6">
-      <div className="grid grid-cols-3 gap-4">
-        <Tile rotulo={`Total de ${mes}`} valor={formatarMoeda(total)} />
-        <Tile rotulo="Pago" valor={formatarMoeda(pago)} />
-        <Tile rotulo="Falta pagar" valor={formatarMoeda(total - pago)} />
-      </div>
+      <ResumoFinanceiro
+        medidas={[
+          { rotulo: `Total de ${mes}`, valor: formatarMoeda(total) },
+          { rotulo: 'Pago', valor: formatarMoeda(pago) },
+          { rotulo: 'Falta pagar', valor: formatarMoeda(total - pago), destaque: true },
+        ]}
+      />
 
       <section
         aria-labelledby="lista-contas"
@@ -264,19 +262,11 @@ export function ContasFixas() {
         </div>
 
         {itens.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 px-6 pt-6 pb-12 text-center">
-            <span className="flex size-12 items-center justify-center rounded-full bg-soft">
-              <ReceiptText
-                size={24}
-                strokeWidth={1.75}
-                aria-hidden
-                className="text-ink-muted-on-tint"
-              />
-            </span>
-            <p className="text-sm text-ink-muted">
-              Cadastre o que você paga todo mês fora do cartão: aluguel, plano de saúde, luz…
-            </p>
-          </div>
+          <EstadoDaPagina
+            icone={ReceiptText}
+            className="border-0"
+            mensagem="Cadastre o que você paga todo mês fora do cartão: aluguel, plano de saúde, luz…"
+          />
         ) : (
           <table className="w-full text-sm">
             <thead>
@@ -312,9 +302,9 @@ export function ContasFixas() {
                           <Icone size={16} strokeWidth={1.75} aria-hidden />
                         </span>
                         <span className="flex min-w-0 flex-col">
-                          <span className="truncate font-medium">{conta.descricao}</span>
+                          <span className="font-medium wrap-anywhere">{conta.descricao}</span>
                           {(categoria || quem) && (
-                            <span className="truncate text-xs text-ink-muted">
+                            <span className="text-xs wrap-anywhere text-ink-muted">
                               {[categoria?.nome, quem].filter(Boolean).join(' · ')}
                             </span>
                           )}

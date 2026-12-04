@@ -4,6 +4,8 @@ import { toast } from 'sonner';
 import { useRepositorios } from '@/app/repositorios';
 import { useApp } from '@/app/store';
 import { CartaoDesenhado } from '@/components/CartaoDesenhado';
+import { EstadoDaPagina } from '@/components/EstadoDaPagina';
+import { ResumoFinanceiro } from '@/components/ResumoFinanceiro';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -26,16 +28,6 @@ const FILTROS: [Filtro, string][] = [
 ];
 
 const dataLonga = (data: DataLocal) => `${dataCurta(data)}/${data.slice(0, 4)}`;
-
-function Tile({ rotulo, valor, legenda }: { rotulo: string; valor: string; legenda?: string }) {
-  return (
-    <div className="flex flex-col gap-1 rounded-lg border bg-surface p-4">
-      <span className="text-[13px] text-ink-muted">{rotulo}</span>
-      <span className="text-xl font-bold tabular-nums">{valor}</span>
-      {legenda && <span className="truncate text-xs text-ink-muted">{legenda}</span>}
-    </div>
-  );
-}
 
 export function DetalheDaFatura({
   fatura,
@@ -64,21 +56,19 @@ export function DetalheDaFatura({
 
   if (fatura.parcelas.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center gap-4 rounded-lg border bg-surface text-center">
-        <span className="flex size-12 items-center justify-center rounded-full bg-soft">
-          <CreditCard size={24} strokeWidth={1.75} aria-hidden className="text-ink-muted-on-tint" />
-        </span>
-        <p className="text-sm text-ink-muted">
-          Nenhuma compra no {cartao.nome} em {mes}.
-        </p>
-        <Button
-          onClick={() => {
-            abrirNovaCompra();
-          }}
-        >
-          Registrar compra
-        </Button>
-      </div>
+      <EstadoDaPagina
+        icone={CreditCard}
+        mensagem={`Nenhuma compra no ${cartao.nome} em ${mes}.`}
+        acao={
+          <Button
+            onClick={() => {
+              abrirNovaCompra();
+            }}
+          >
+            Registrar compra
+          </Button>
+        }
+      />
     );
   }
 
@@ -138,11 +128,11 @@ export function DetalheDaFatura({
 
   return (
     <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
-      <div className="flex flex-col gap-4 rounded-lg border bg-surface p-6">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-col gap-4 rounded-lg border bg-surface p-4 xl:p-5">
+        <div className="flex flex-wrap items-center gap-3 xl:gap-4">
           <CartaoDesenhado cartao={cartao} tamanho="p" />
           <div className="flex min-w-0 flex-1 flex-col">
-            <h2 className="truncate text-xl font-semibold">{cartao.nome}</h2>
+            <h2 className="text-xl font-semibold tracking-[-0.02em]">{cartao.nome}</h2>
             <p className="text-sm text-ink-muted">
               Fecha {dataCurta(fatura.fechamento)} · Vence {dataCurta(fatura.vencimento)}
               {limite}
@@ -193,7 +183,7 @@ export function DetalheDaFatura({
             <p
               key={terceiro.id}
               role="status"
-              className="flex items-center gap-2 rounded-md bg-warning-bg px-3 py-2 text-[13px] text-warning-text"
+              className="flex flex-wrap items-center gap-2 rounded-md bg-warning-bg px-3 py-2 text-[13px] text-warning-text"
             >
               <TriangleAlert
                 size={16}
@@ -201,7 +191,7 @@ export function DetalheDaFatura({
                 aria-hidden
                 className="flex-none text-warning"
               />
-              <span className="flex-1">
+              <span className="min-w-36 flex-1">
                 Faltam {formatarMoeda(falta)} de {terceiro.nome} para fechar a fatura do{' '}
                 {cartao.nome}
               </span>
@@ -214,15 +204,17 @@ export function DetalheDaFatura({
             </p>
           ))}
 
-        <div className="grid grid-cols-3 gap-4">
-          <Tile rotulo="Total da fatura" valor={formatarMoeda(resumo.total)} />
-          <Tile rotulo="É seu" valor={formatarMoeda(resumo.meu)} />
-          <Tile
-            rotulo="De terceiros"
-            valor={formatarMoeda(resumo.total - resumo.meu)}
-            legenda={legendaDeTerceiros}
-          />
-        </div>
+        <ResumoFinanceiro
+          medidas={[
+            { rotulo: 'Total da fatura', valor: formatarMoeda(resumo.total), destaque: true },
+            { rotulo: 'É seu', valor: formatarMoeda(resumo.meu) },
+            {
+              rotulo: 'De terceiros',
+              valor: formatarMoeda(resumo.total - resumo.meu),
+              legenda: legendaDeTerceiros,
+            },
+          ]}
+        />
       </div>
 
       <section aria-labelledby="compras-da-fatura" className="flex flex-col gap-3">
@@ -290,7 +282,7 @@ export function DetalheDaFatura({
                     </td>
                     <td className="px-3">
                       <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate">{p?.descricao}</span>
+                        <span className="wrap-anywhere">{p?.descricao}</span>
                         {p && p.numParcelas > 1 && (
                           <span className="flex flex-none items-center gap-1 text-xs text-ink-muted tabular-nums">
                             <Layers size={12} strokeWidth={1.75} aria-hidden />
@@ -307,7 +299,7 @@ export function DetalheDaFatura({
                         )}
                       </span>
                     </td>
-                    <td className="truncate px-3 font-normal text-ink-muted">
+                    <td className="px-3 font-normal wrap-anywhere text-ink-muted">
                       {categorias.find((c) => c.id === p?.categoriaId)?.nome ?? '—'}
                     </td>
                     <td className="px-3">
@@ -321,7 +313,7 @@ export function DetalheDaFatura({
                             aria-hidden
                             className="flex-none"
                           />
-                          <span className="truncate">{nome(dono)}</span>
+                          <span className="wrap-anywhere">{nome(dono)}</span>
                         </span>
                       )}
                     </td>

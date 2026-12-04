@@ -38,9 +38,9 @@ export function AppLayout() {
     <>
       <div className="flex h-screen overflow-hidden">
         <Sidebar />
-        <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-hidden p-6">
+        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <Cabecalho />
-          <div ref={pagina} className="flex min-h-0 flex-1 flex-col">
+          <div ref={pagina} className="flex min-h-0 flex-1 flex-col px-4 pt-4 pb-4 xl:px-6 xl:pb-6">
             <Outlet />
           </div>
         </main>

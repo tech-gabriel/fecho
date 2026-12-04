@@ -1,9 +1,11 @@
 import { useEffect, useId, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
-import { LoaderCircle, RefreshCw } from 'lucide-react';
+import { Calculator, LoaderCircle, RefreshCw } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { useRepositorios } from '@/app/repositorios';
+import { EstadoDaPagina } from '@/components/EstadoDaPagina';
 import { Button } from '@/components/ui/button';
+import { ResumoFinanceiro } from '@/components/ResumoFinanceiro';
 import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { buscarTaxas } from '@/data/taxas';
@@ -50,15 +52,6 @@ function numero(texto: string): number | null {
   return texto.trim() && Number.isFinite(valor) && valor >= 0 ? valor : null;
 }
 
-function Tile({ rotulo, valor }: { rotulo: string; valor: string }) {
-  return (
-    <div className="flex flex-col gap-1 rounded-lg border bg-surface p-4">
-      <span className="text-[13px] text-ink-muted">{rotulo}</span>
-      <span className="text-xl font-semibold tabular-nums">{valor}</span>
-    </div>
-  );
-}
-
 export function Simulador() {
   const id = useId();
   const repos = useRepositorios();
@@ -82,11 +75,17 @@ export function Simulador() {
 
   useEffect(() => {
     let montado = true;
-    void repos.preferencias.ler().then((p) => {
-      if (!montado || !p.taxas) return;
-      setTaxas(p.taxas);
-      setValue('tipo', 'cdi');
-    });
+    void repos.preferencias.ler().then(
+      (p) => {
+        if (!montado || !p.taxas) return;
+        setTaxas(p.taxas);
+        setValue('tipo', 'cdi');
+      },
+      () => {
+        if (montado)
+          setAviso('Não foi possível ler as taxas salvas. Use a taxa fixa ou atualize as taxas.');
+      },
+    );
     return () => {
       montado = false;
     };
@@ -158,7 +157,7 @@ export function Simulador() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6">
-      <div className="flex items-center gap-3 rounded-lg border bg-surface px-4 py-3 text-[13px]">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-surface px-4 py-3 text-[13px]">
         <span className="flex-1 text-ink-muted">
           {taxas
             ? `Taxas do Banco Central de ${dataBr(taxas.data)} · CDI ${porcento.format(taxas.cdi)}% · Selic ${porcento.format(taxas.selic)}% · Poupança ${porcento.format(anualDaPoupanca(taxas.poupancaMensal))}% ao ano`
@@ -166,7 +165,7 @@ export function Simulador() {
         </span>
         <Button variant="outline" size="sm" disabled={buscando} onClick={() => void atualizar()}>
           {buscando ? (
-            <LoaderCircle strokeWidth={1.75} className="animate-spin" />
+            <LoaderCircle strokeWidth={1.75} className="motion-safe:animate-spin" />
           ) : (
             <RefreshCw strokeWidth={1.75} />
           )}
@@ -182,9 +181,9 @@ export function Simulador() {
         </p>
       )}
 
-      <div className="grid grid-cols-[400px_minmax(0,1fr)] gap-4">
+      <div className="grid gap-4 lg:grid-cols-[minmax(250px,34%)_minmax(0,1fr)]">
         <form
-          className="flex flex-col gap-4 rounded-lg border bg-surface p-6"
+          className="flex flex-col gap-4 rounded-lg border bg-surface p-4 xl:p-5"
           onSubmit={(e) => {
             e.preventDefault();
           }}
@@ -266,24 +265,30 @@ export function Simulador() {
 
         <section aria-label="Resultado" className="flex min-w-0 flex-col gap-4">
           {!simulacao ? (
-            <p className="rounded-lg border bg-surface py-16 text-center text-sm text-ink-muted">
-              Preencha quanto vai investir e a taxa para ver quanto rende.
-            </p>
+            <EstadoDaPagina
+              icone={Calculator}
+              mensagem="Preencha quanto vai investir e a taxa para ver quanto rende."
+            />
           ) : (
             <>
-              <div className="grid grid-cols-4 gap-4">
-                <Tile rotulo="Você investe" valor={formatarMoeda(simulacao.investido)} />
-                <Tile rotulo="Rendimento bruto" valor={formatarMoeda(simulacao.rendimento)} />
-                <Tile
-                  rotulo={
-                    simulacao.aliquota > 0
-                      ? `Imposto (${porcento.format(simulacao.aliquota)}%)`
-                      : 'Imposto'
-                  }
-                  valor={simulacao.aliquota > 0 ? formatarMoeda(simulacao.imposto) : 'Isento'}
-                />
-                <Tile rotulo="Você resgata" valor={formatarMoeda(simulacao.liquido)} />
-              </div>
+              <ResumoFinanceiro
+                medidas={[
+                  { rotulo: 'Você investe', valor: formatarMoeda(simulacao.investido) },
+                  { rotulo: 'Rendimento bruto', valor: formatarMoeda(simulacao.rendimento) },
+                  {
+                    rotulo:
+                      simulacao.aliquota > 0
+                        ? `Imposto (${porcento.format(simulacao.aliquota)}%)`
+                        : 'Imposto',
+                    valor: simulacao.aliquota > 0 ? formatarMoeda(simulacao.imposto) : 'Isento',
+                  },
+                  {
+                    rotulo: 'Você resgata',
+                    valor: formatarMoeda(simulacao.liquido),
+                    destaque: true,
+                  },
+                ]}
+              />
               <div aria-hidden className="h-[260px] rounded-lg border bg-surface p-4">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart

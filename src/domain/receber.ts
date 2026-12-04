@@ -26,7 +26,7 @@ export type Abatimento =
 export const chaveDaConta = (contaFixaId: number, competencia: Competencia) =>
   `f:${String(contaFixaId)}:${competencia}`;
 
-const chaveDoAbatimento = (a: Abatimento) =>
+export const chaveDoAbatimento = (a: Abatimento) =>
   'emprestimoId' in a
     ? `e:${String(a.emprestimoId)}`
     : 'contaFixaId' in a
@@ -34,6 +34,7 @@ const chaveDoAbatimento = (a: Abatimento) =>
       : chaveDoItem(a.compraId, a.numero);
 
 export interface DepositoDaPessoa {
+  data?: DataLocal;
   valor: Centavos;
   abatimentos: readonly Abatimento[];
 }
@@ -90,6 +91,7 @@ export function situacaoDaPessoa(
   hoje: DataLocal,
 ) {
   const abatidoPorItem = new Map<string, Centavos>();
+  const itensPorVencimento = [...itens].sort(porVencimento);
   for (const { abatimentos } of depositos) {
     for (const a of abatimentos) {
       const chave = chaveDoAbatimento(a);
@@ -97,8 +99,25 @@ export function situacaoDaPessoa(
     }
   }
 
+  let credito = 0;
+  for (const { valor, abatimentos, data } of depositos) {
+    let sobra = Math.max(valor - abatimentos.reduce((soma, item) => soma + item.valor, 0), 0);
+    if (data && sobra > 0) {
+      const competenciaDoDeposito = data.slice(0, 7);
+      for (const item of itensPorVencimento) {
+        if (sobra === 0) break;
+        if (item.competencia <= competenciaDoDeposito) continue;
+        const abatido = abatidoPorItem.get(item.chave) ?? 0;
+        const parte = Math.min(sobra, Math.max(0, item.valor - abatido));
+        abatidoPorItem.set(item.chave, abatido + parte);
+        sobra -= parte;
+      }
+    }
+    credito += sobra;
+  }
+
   const comSituacao: ItemComSituacao[] = itens.map((item) => {
-    const abatido = abatidoPorItem.get(item.chave) ?? 0;
+    const abatido = Math.min(item.valor, abatidoPorItem.get(item.chave) ?? 0);
     const aberto = Math.max(item.valor - abatido, 0);
     return {
       ...item,
@@ -115,6 +134,7 @@ export function situacaoDaPessoa(
 
   const total = itens.reduce((s, i) => s + i.valor, 0);
   const depositado = depositos.reduce((s, d) => s + d.valor, 0);
+  const falta = comSituacao.reduce((soma, item) => soma + item.aberto, 0);
   const prazo =
     comSituacao
       .filter((i) => i.aberto > 0)
@@ -124,10 +144,10 @@ export function situacaoDaPessoa(
   return {
     total,
     depositado,
-    falta: Math.max(total - depositado, 0),
-    credito: Math.max(depositado - total, 0),
+    falta,
+    credito,
     prazo,
-    status: statusTerceiro({ devido: total, depositado, prazo, hoje }),
+    status: statusTerceiro({ devido: total, depositado: total - falta, prazo, hoje }),
     itens: comSituacao,
   };
 }
@@ -143,8 +163,10 @@ interface Aberto {
   aberto: Centavos;
 }
 
-const porVencimento = (a: Aberto, b: Aberto) =>
-  a.vencimento.localeCompare(b.vencimento) || a.chave.localeCompare(b.chave);
+const porVencimento = (
+  a: Pick<Aberto, 'vencimento' | 'chave'>,
+  b: Pick<Aberto, 'vencimento' | 'chave'>,
+) => a.vencimento.localeCompare(b.vencimento) || a.chave.localeCompare(b.chave);
 
 export function sugerirAbatimento(abertos: readonly Aberto[], valor: Centavos): string[] {
   const escolhidos: string[] = [];

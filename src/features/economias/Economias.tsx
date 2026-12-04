@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { CircleCheck, MoreHorizontal, PiggyBank, Plus, Target, Trash2 } from 'lucide-react';
 import {
   Bar,
@@ -15,6 +15,8 @@ import {
 import { toast } from 'sonner';
 import { cn } from 'cn';
 import { useRepositorios } from '@/app/repositorios';
+import { useConsultaDaPagina } from '@/app/useConsultaDaPagina';
+import { CarregandoPagina, FalhaDaPagina } from '@/components/EstadoDaPagina';
 import { hojeLocal, useApp } from '@/app/store';
 import { Button } from '@/components/ui/button';
 import {
@@ -103,41 +105,25 @@ export function Economias() {
   const versao = useApp((s) => s.versaoDosDados);
   const dadosMudaram = useApp((s) => s.dadosMudaram);
   const definirLegenda = useApp((s) => s.definirLegenda);
-  const [dados, setDados] = useState<Dados | null>(null);
   const [aberto, setAberto] = useState<'registrar' | 'meta' | 'objetivo' | null>(null);
   const [editando, setEditando] = useState<Objetivo | null>(null);
   const hoje = hojeLocal();
 
-  useEffect(() => {
-    let montado = true;
-    void Promise.all([
-      repos.economias.metas.listar(),
-      repos.economias.objetivos.listar(),
-      repos.economias.movimentos.listar(),
-      repos.receitas.listar(),
-      repos.compras.parcelasDaCompetencia(competencia),
-      repos.emprestimos.tomados.listar(),
-      repos.contasFixas.listar(),
-      repos.contasFixas.pagamentos(),
-    ]).then(
-      ([metas, objetivos, movimentos, receitas, parcelas, tomados, contas, pagamentosDeConta]) => {
-        if (montado)
-          setDados({
-            metas,
-            objetivos,
-            movimentos,
-            receitas,
-            parcelas,
-            tomados,
-            contas,
-            pagamentosDeConta,
-          });
-      },
-    );
-    return () => {
-      montado = false;
-    };
-  }, [repos, competencia, versao]);
+  const carregar = useCallback(async (): Promise<Dados> => {
+    const [metas, objetivos, movimentos, receitas, parcelas, tomados, contas, pagamentosDeConta] =
+      await Promise.all([
+        repos.economias.metas.listar(),
+        repos.economias.objetivos.listar(),
+        repos.economias.movimentos.listar(),
+        repos.receitas.listar(),
+        repos.compras.parcelasDaCompetencia(competencia),
+        repos.emprestimos.tomados.listar(),
+        repos.contasFixas.listar(),
+        repos.contasFixas.pagamentos(),
+      ]);
+    return { metas, objetivos, movimentos, receitas, parcelas, tomados, contas, pagamentosDeConta };
+  }, [repos, competencia]);
+  const { dados, erro, tentarNovamente } = useConsultaDaPagina(competencia, versao, carregar);
 
   const metaVigente = dados ? metaDoMes(dados.metas, competencia) : null;
   useEffect(() => {
@@ -149,7 +135,14 @@ export function Economias() {
     };
   }, [definirLegenda, metaVigente]);
 
-  if (!dados) return null;
+  if (erro)
+    return (
+      <FalhaDaPagina
+        mensagem="Não foi possível carregar as economias."
+        tentarNovamente={tentarNovamente}
+      />
+    );
+  if (!dados) return <CarregandoPagina mensagem="Carregando economias…" />;
 
   const guardado = guardadoNoMes(dados.movimentos, competencia);
   const { saldoReal } = resumoDoMes({
@@ -212,7 +205,7 @@ export function Economias() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_340px] gap-4">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(210px,30%)]">
         <section
           aria-labelledby="meta-do-mes"
           className="flex flex-col gap-3 rounded-lg border bg-surface p-6"
@@ -299,7 +292,7 @@ export function Economias() {
         </section>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_340px] gap-4">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(250px,30%)]">
         <section
           aria-labelledby="quanto-guardou"
           className="flex flex-col gap-4 rounded-lg border bg-surface p-6"
@@ -433,7 +426,7 @@ export function Economias() {
                 return (
                   <li key={objetivo.id} className="flex flex-col gap-1.5">
                     <div className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                      <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">
                         {objetivo.nome}
                       </span>
                       {p.concluido ? (
@@ -519,7 +512,7 @@ export function Economias() {
                 className="flex h-10 items-center gap-3 border-t text-[13px] first:border-t-0"
               >
                 <span className="w-12 text-ink-muted tabular-nums">{dataCurta(m.data)}</span>
-                <span className="min-w-0 flex-1 truncate">
+                <span className="min-w-0 flex-1 wrap-anywhere">
                   {m.valorCentavos < 0 ? 'Tirei' : 'Guardei'} · {nomeDoObjetivo(m.objetivoId)}
                 </span>
                 <span

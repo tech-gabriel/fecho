@@ -21,14 +21,14 @@ let repos: Repositorios;
 let ids: { roxo: number; azul: number; ana: number; mercado: number; casa: number };
 let compras: { supermercado: number; tenis: number; jantar: number; notebook: number };
 
-async function abrir(caminho = '/lancamentos') {
+async function abrir(caminho = '/lancamentos', titulo = 'Lançamentos') {
   const router = createMemoryRouter(rotas, { initialEntries: [caminho] });
   render(
     <RepositoriosProvider criar={() => Promise.resolve(repos)}>
       <RouterProvider router={router} />
     </RepositoriosProvider>,
   );
-  await screen.findByRole('heading', { level: 1, name: 'Lançamentos' });
+  await screen.findByRole('heading', { level: 1, name: titulo });
   return router;
 }
 
@@ -36,6 +36,21 @@ const grade = () => screen.getByRole('grid', { name: 'Lançamentos de Outubro 20
 const linhas = () => within(grade()).getAllByRole('row').slice(1);
 const linha = (nome: RegExp) => within(grade()).getByRole('row', { name: nome });
 const rodape = () => screen.getByText(/lançamentos?( de \d+)?$/).parentElement;
+
+it('mostra erro de consulta e recupera a tabela ao tentar novamente', async () => {
+  await abrir('/', 'Dashboard');
+  await screen.findByRole('region', { name: 'A pagar no mês' });
+  const consulta = vi
+    .spyOn(repos.categorias, 'listar')
+    .mockRejectedValueOnce(new Error('consulta'));
+  fireEvent.click(screen.getByRole('link', { name: 'Lançamentos' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Não foi possível carregar os lançamentos.',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+  expect(await screen.findByRole('grid', { name: 'Lançamentos de Outubro 2026' })).toBeVisible();
+  consulta.mockRestore();
+});
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });

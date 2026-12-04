@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import type { ContaDoMes } from '@/domain/contasFixas';
+import { ratear } from '@/domain/terceiros';
 import { dataCurta } from '@/features/faturas/ListaDeCartoes';
 import { formatarMoeda } from '@/lib/formato';
 
@@ -19,9 +20,11 @@ function situacao(item: ContaDoMes) {
 
 export function ForaDoCartao({
   itens,
+  recebidoPorConta,
   onPagar,
 }: {
   itens: ContaDoMes[];
+  recebidoPorConta: ReadonlyMap<number, number>;
   onPagar: (item: ContaDoMes) => void;
 }) {
   if (itens.length === 0) return null;
@@ -40,6 +43,8 @@ export function ForaDoCartao({
           .sort((a, b) => Number(Boolean(a.pagamento)) - Number(Boolean(b.pagamento)))
           .map((item) => {
             const { icone: Icone, cor } = SITUACAO[item.status];
+            const deTerceiros = item.valor - ratear(item.valor, item.conta.rateios).meu;
+            const recebido = recebidoPorConta.get(item.conta.id) ?? 0;
             return (
               <li
                 key={item.conta.id}
@@ -57,6 +62,12 @@ export function ForaDoCartao({
                     <Icone size={12} strokeWidth={1.75} aria-hidden />
                     {situacao(item)}
                   </span>
+                  {deTerceiros > 0 && (
+                    <span className="mt-1 text-xs text-ink-muted tabular-nums">
+                      Terceiros: {formatarMoeda(recebido)} recebido ·{' '}
+                      {formatarMoeda(Math.max(0, deTerceiros - recebido))} a receber
+                    </span>
+                  )}
                 </div>
                 <span className="text-sm font-bold tabular-nums">{formatarMoeda(item.valor)}</span>
                 {!item.pagamento && (

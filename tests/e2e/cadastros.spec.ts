@@ -27,6 +27,7 @@ test('cadastra um cartão e recalcula as faturas ao mudar o fechamento', async (
 });
 
 test('no navegador, backup aparece como recurso do app instalado', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 9, 20, 10));
   await page.goto('/#/configuracoes');
   await page
     .getByRole('navigation', { name: 'Seções das configurações' })

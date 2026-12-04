@@ -1,11 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import {
   precisoTerEmCaixa,
+  resumoDosPagamentos,
   receitasDoMes,
   rendaComprometida,
   resumoDoMes,
   saldoReal,
 } from './resumo';
+
+describe('resumoDosPagamentos', () => {
+  it('isola atrasos, próximo vencimento e reembolsos disponíveis por compromisso', () => {
+    const resultado = resumoDosPagamentos(
+      [
+        { valor: 50_000, pago: 0, reembolso: 5_000, vencimento: '2026-10-10' },
+        { valor: 100_000, pago: 30_000, reembolso: 40_000, vencimento: '2026-10-20' },
+        { valor: 10_000, pago: 0, reembolso: 0, vencimento: '2026-10-20' },
+        { valor: 20_000, pago: 0, reembolso: 0, vencimento: '2026-10-25' },
+        { valor: 10_000, pago: 12_000, reembolso: 5_000, vencimento: '2026-10-25' },
+      ],
+      '2026-10-20',
+    );
+    expect(resultado).toEqual({
+      totalEmAberto: 150_000,
+      reembolsosDisponiveis: 15_000,
+      faltaSeparar: 135_000,
+      vencido: 50_000,
+      proximo: { data: '2026-10-20', valor: 80_000 },
+    });
+  });
+});
 
 describe('saldoReal', () => {
   it('é receitas menos minhas parcelas, despesas fixas e parcelas de empréstimos tomados', () => {

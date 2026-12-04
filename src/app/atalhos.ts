@@ -60,7 +60,7 @@ export const GRUPOS_DE_ATALHOS: { grupo: string; atalhos: Atalho[] }[] = [
     grupo: 'A receber',
     atalhos: [
       { acao: 'Copiar a cobrança', teclas: ['Ctrl+Shift+C'] },
-      { acao: 'Registrar o depósito total', teclas: ['Ctrl+Enter'] },
+      { acao: 'Abrir o registro de depósito', teclas: ['Ctrl+Enter'] },
     ],
   },
 ];

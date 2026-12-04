@@ -76,6 +76,24 @@ afterEach(() => {
 });
 
 describe('Relatório do ano', () => {
+  it('mostra falha de consulta do ano e permite tentar de novo', async () => {
+    const listar = repos.compras.parcelasDaCompetencia.bind(repos.compras);
+    let falha = true;
+    vi.spyOn(repos.compras, 'parcelasDaCompetencia').mockImplementation(async (mes) => {
+      if (mes === '2026-01' && falha) {
+        falha = false;
+        throw new Error('consulta');
+      }
+      return listar(mes);
+    });
+    await abrir();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Não foi possível carregar o relatório.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(await tabela()).toBeVisible();
+  });
+
   it('mostra a minha parte por categoria e mês, com o total do ano', async () => {
     await abrir();
 

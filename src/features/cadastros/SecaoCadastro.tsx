@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { CarregandoPagina, EstadoDaPagina, FalhaDaPagina } from '@/components/EstadoDaPagina';
+import { RegiaoDeTabela } from '@/components/RegiaoDeTabela';
 import { Archive, Pencil, Plus, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from 'cn';
@@ -79,23 +81,34 @@ const ativosPrimeiro = <T extends Item>(lista: T[]) =>
 export function SecaoCadastro<T extends Item>(config: ConfigDaSecao<T>) {
   const { repo, singular, feminino, Formulario } = config;
   const idForm = useId();
-  const [itens, setItens] = useState<T[]>([]);
+  const [itens, setItens] = useState<T[] | null>(null);
+  const [erro, setErro] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
   const [criando, setCriando] = useState(false);
   const [editando, setEditando] = useState<{ item: T; possuiCompras: boolean } | null>(null);
 
   const recarregar = useCallback(async () => {
     setItens(ativosPrimeiro(await repo.listar()));
+    setErro(false);
   }, [repo]);
 
   useEffect(() => {
     let montado = true;
-    void repo.listar().then((lista) => {
-      if (montado) setItens(ativosPrimeiro(lista));
-    });
+    void repo.listar().then(
+      (lista) => {
+        if (montado) {
+          setItens(ativosPrimeiro(lista));
+          setErro(false);
+        }
+      },
+      () => {
+        if (montado) setErro(true);
+      },
+    );
     return () => {
       montado = false;
     };
-  }, [repo]);
+  }, [repo, tentativa]);
 
   const flexao = (masculino: string) => (feminino ? masculino.replace(/o$/, 'a') : masculino);
   const avisar = (acao: string, desfazer?: () => Promise<void>) => {
@@ -187,75 +200,88 @@ export function SecaoCadastro<T extends Item>(config: ConfigDaSecao<T>) {
         </Button>
       </div>
 
-      {itens.length === 0 ? (
-        <div className="flex flex-col items-center gap-4 px-6 pt-4 pb-8 text-center">
-          <span className="flex size-12 items-center justify-center rounded-full bg-soft">
-            <Icone size={24} strokeWidth={1.75} aria-hidden className="text-ink-muted-on-tint" />
-          </span>
-          <p className="text-sm text-ink-muted">{config.vazio}</p>
-        </div>
+      {erro ? (
+        <FalhaDaPagina
+          mensagem={`Não foi possível carregar ${config.titulo.toLowerCase()}.`}
+          tentarNovamente={() => {
+            setItens(null);
+            setErro(false);
+            setTentativa((anterior) => anterior + 1);
+          }}
+        />
+      ) : !itens ? (
+        <CarregandoPagina mensagem={`Carregando ${config.titulo.toLowerCase()}…`} />
+      ) : itens.length === 0 ? (
+        <EstadoDaPagina icone={Icone} className="border-0" mensagem={config.vazio} />
       ) : (
-        <table className="w-full table-fixed text-[13px] leading-[18px]">
-          <thead>
-            <tr className="h-8 text-left text-xs font-medium text-ink-muted">
-              <th scope="col" className="pl-6 font-medium">
-                {singular}
-              </th>
-              {config.colunas.map((coluna) => (
-                <th
-                  key={coluna.cabecalho}
-                  scope="col"
-                  style={{ width: coluna.largura }}
-                  className={cn('px-3 font-medium', coluna.direita && 'text-right')}
-                >
-                  {coluna.cabecalho}
+        <RegiaoDeTabela rotulo={`Tabela de ${config.titulo.toLowerCase()}`}>
+          <table
+            className="w-full table-fixed text-[13px] leading-[18px]"
+            style={{
+              minWidth: `calc(${['184px', ...config.colunas.map((coluna) => coluna.largura)].join(' + ')})`,
+            }}
+          >
+            <thead>
+              <tr className="h-8 text-left text-xs font-medium text-ink-muted">
+                <th scope="col" className="pl-6 font-medium">
+                  {singular}
                 </th>
-              ))}
-              <th scope="col" className="w-[60px] pr-6">
-                <span className="sr-only">Ações</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {itens.map((item) => (
-              <tr key={item.id} className="h-10 border-t">
-                <td className="pl-6">
-                  <span className="flex min-w-0 items-center gap-2 font-medium">
-                    {config.marcador(item)}
-                    <span className="truncate">{item.nome}</span>
-                    {!item.ativo && (
-                      <span className="inline-flex flex-none items-center gap-1 rounded-full bg-soft px-2 text-xs font-medium text-ink-muted-on-tint">
-                        <Archive size={12} strokeWidth={1.75} aria-hidden />
-                        Arquivado
-                      </span>
-                    )}
-                  </span>
-                </td>
                 {config.colunas.map((coluna) => (
-                  <td
+                  <th
                     key={coluna.cabecalho}
-                    className={cn('px-3 tabular-nums', coluna.direita && 'text-right')}
+                    scope="col"
+                    style={{ width: coluna.largura }}
+                    className={cn('px-3 font-medium', coluna.direita && 'text-right')}
                   >
-                    {coluna.celula(item)}
-                  </td>
+                    {coluna.cabecalho}
+                  </th>
                 ))}
-                <td className="pr-6 text-right">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Editar ${item.nome}`}
-                    onClick={() => {
-                      abrirEdicao(item);
-                    }}
-                    className="text-ink-muted"
-                  >
-                    <Pencil strokeWidth={1.75} />
-                  </Button>
-                </td>
+                <th scope="col" className="sticky right-0 w-[60px] bg-surface pr-6">
+                  <span className="sr-only">Ações</span>
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {itens.map((item) => (
+                <tr key={item.id} className="h-10 border-t">
+                  <td className="pl-6">
+                    <span className="flex min-w-0 items-center gap-2 font-medium">
+                      {config.marcador(item)}
+                      <span className="wrap-anywhere">{item.nome}</span>
+                      {!item.ativo && (
+                        <span className="inline-flex flex-none items-center gap-1 rounded-full bg-soft px-2 text-xs font-medium text-ink-muted-on-tint">
+                          <Archive size={12} strokeWidth={1.75} aria-hidden />
+                          Arquivado
+                        </span>
+                      )}
+                    </span>
+                  </td>
+                  {config.colunas.map((coluna) => (
+                    <td
+                      key={coluna.cabecalho}
+                      className={cn('px-3 tabular-nums', coluna.direita && 'text-right')}
+                    >
+                      {coluna.celula(item)}
+                    </td>
+                  ))}
+                  <td className="sticky right-0 bg-surface pr-6 text-right">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Editar ${item.nome}`}
+                      onClick={() => {
+                        abrirEdicao(item);
+                      }}
+                      className="text-ink-muted"
+                    >
+                      <Pencil strokeWidth={1.75} />
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </RegiaoDeTabela>
       )}
 
       <Dialog open={criando} onOpenChange={setCriando}>
