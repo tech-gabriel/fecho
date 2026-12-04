@@ -4,10 +4,10 @@
 </picture>
 
 <p align="center">
-  <img alt="Versão 1.1.0" src="https://img.shields.io/badge/vers%C3%A3o-1.1.0-FF6000?style=flat-square">
+  <img alt="Versão 1.3.0" src="https://img.shields.io/badge/vers%C3%A3o-1.3.0-FF6000?style=flat-square">
   <img alt="Windows 10 e 11" src="https://img.shields.io/badge/Windows-10%20e%2011-57534E?style=flat-square">
   <img alt="Funciona sem internet" src="https://img.shields.io/badge/funciona-sem%20internet-16A34A?style=flat-square">
-  <img alt="628 testes" src="https://img.shields.io/badge/testes-628-2563EB?style=flat-square">
+  <img alt="734 testes" src="https://img.shields.io/badge/testes-734-2563EB?style=flat-square">
 </p>
 
 Você paga a fatura inteira, mas metade dela é da sua irmã, de um amigo, da sua mãe. Eles depositam depois, às vezes em partes, às vezes com atraso, e a conta vive numa planilha que só você entende.
